@@ -180,7 +180,7 @@ def worker(args):
     k, f0, f1 = args
     fp = os.path.join(CHUNKS, 'c%03d.mp4' % k)
     cmd = ['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', '%dx%d' % (OW, OH), '-r', str(FPS),
-           '-i', '-', '-c:v', 'libx264', '-preset', 'medium', '-crf', '17', '-pix_fmt', 'yuv420p', fp]
+           '-i', '-', '-c:v', 'libx264', '-preset', 'medium', '-crf', str(__import__('config').CRF_MASTER), '-pix_fmt', 'yuv420p', fp]
     p = subprocess.Popen(cmd, stdin=subprocess.PIPE)
     for f in range(f0, f1):
         p.stdin.write(frame_at(f / FPS).tobytes())
@@ -190,7 +190,8 @@ def worker(args):
 
 def soundtrack():
     shots = state()['shots']
-    vo_path = os.path.join(ROOT, 'audio', 'vo.mp3')
+    import config as CFG
+    vo_path = getattr(SH, 'VO', CFG.VO)
     vo = SFX.load_audio(vo_path, getattr(SH, 'VO_START', 0.0), SH.DURATION)
     events = [(s.t0, 'whoosh') for s in shots[1:]] + (SH.events() if hasattr(SH, 'events') else [])
     pack = getattr(SH, 'SFX_PACK', None)
@@ -216,7 +217,7 @@ def full(workers=7):
                            '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-t', '%.3f' % SH.DURATION,
                            '-movflags', '+faststart', final])
     small = final.replace('.mp4', '_upload.mp4')     # film grain makes the master huge; this is the one to post
-    subprocess.check_call(['ffmpeg', '-v', 'error', '-y', '-i', final, '-c:v', 'libx264', '-preset', 'slow', '-crf', '22',
+    subprocess.check_call(['ffmpeg', '-v', 'error', '-y', '-i', final, '-c:v', 'libx264', '-preset', 'slow', '-crf', str(__import__('config').CRF_UPLOAD),
                            '-pix_fmt', 'yuv420p', '-c:a', 'copy', '-movflags', '+faststart', small])
     print('done', final, small, '%.0fs' % (time.time() - t))
 

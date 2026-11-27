@@ -8,7 +8,8 @@ CACHE = os.path.join(os.path.dirname(__file__), '..', 'cache')
 
 
 def _cached(name, w, h, fn, scale=2.0):
-    fp = os.path.join(CACHE, 'prop_%s.png' % name)
+    from kit.cachever import PROPS
+    fp = os.path.join(CACHE, 'prop_%s@%s.png' % (name, PROPS()))
     if os.path.exists(fp):
         im = Image.open(fp); im.load(); return im
     d = Doc(w, h)
@@ -83,7 +84,8 @@ def _island_fg(d):
 
 def island():
     """bedroom night sky/sea/cliffs + the foreground headland and Longwood, as one 2000x3000 world image"""
-    fp = os.path.join(CACHE, 'prop_island.png')
+    from kit.cachever import PROPS
+    fp = os.path.join(CACHE, 'prop_island@%s.png' % PROPS())
     if os.path.exists(fp):
         im = Image.open(fp); im.load(); return im
     from sets.loader import SetLayers

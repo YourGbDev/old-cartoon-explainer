@@ -734,3 +734,8 @@ SETS = dict(bedroom=bedroom, studio=studio, street=street, hall=hall, field=lamb
 from sets.field2 import battlefield2
 SETS['field'] = lambda: battlefield2('sun')
 SETS['waterloo'] = lambda: battlefield2('rain')
+
+# generic one-point-perspective templates (true crime / modern stories)
+from sets.perspective import house_night, night_street
+SETS['house_night'] = house_night
+SETS['night_street'] = night_street

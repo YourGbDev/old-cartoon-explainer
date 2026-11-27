@@ -35,8 +35,9 @@ def shaded(d, P, color, shadow, seed, ang=-2.3, off=0.0, w=4.0, line=True, jit=0
 
 
 class Part:
-    def __init__(self, name, fn, pivot, z=0):
+    def __init__(self, name, fn, pivot, z=0, derive=None):
         self.name, self.fn, self.pivot, self.z = name, fn, pivot, z
+        self.derive = derive     # (source part name, f(img, ox, oy) -> (img, ox, oy)): built from another part's raster
 
 
 class Character:
@@ -46,15 +47,21 @@ class Character:
         self.parts = {}
         self._img = {}
 
-    def add(self, name, fn, pivot, z=0):
-        self.parts[name] = Part(name, fn, pivot, z)
+    def add(self, name, fn, pivot, z=0, derive=None):
+        self.parts[name] = Part(name, fn, pivot, z, derive)
 
     def image(self, name, lw=1.0):
         """returns (RGBA image, offset_x, offset_y) in char-space units*scale"""
         k = (name, round(lw, 2))
         if k in self._img:
             return self._img[k]
-        fp = os.path.join(CACHE, '%s_%s_%.2f.png' % (self.key, name, lw))
+        part = self.parts[name]
+        if part.derive:                           # derived parts (back views, split legs) live in memory only
+            src, f = part.derive
+            self._img[k] = f(*self.image(src, lw))
+            return self._img[k]
+        from .cachever import CHAR
+        fp = os.path.join(CACHE, '%s_%s_%.2f@%s.png' % (self.key, name, lw, CHAR()))   # code-versioned: edits re-render
         meta = fp + '.off'
         if os.path.exists(fp) and os.path.exists(meta):
             im = Image.open(fp); im.load()

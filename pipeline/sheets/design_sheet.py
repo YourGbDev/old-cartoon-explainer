@@ -8,7 +8,8 @@ from cast import napoleon as N, others as O
 from sets.loader import SetLayers, SCALE
 from sets.sets import SW, SH
 
-FONT = 'C:/Windows/Fonts/ARLRDBD.TTF'
+import config as CFG
+FONT = CFG.font_path()
 BG = (28, 16, 11)
 W = 3000
 f_big = ImageFont.truetype(FONT, 64); f_mid = ImageFont.truetype(FONT, 40); f_sm = ImageFont.truetype(FONT, 28)

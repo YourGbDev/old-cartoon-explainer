@@ -58,7 +58,8 @@ def _hands(d):
 
 
 def _img(name, fn):
-    fp = os.path.join(CACHE, 'prop_%s.png' % name)
+    from kit.cachever import PROPS
+    fp = os.path.join(CACHE, 'prop_%s@%s.png' % (name, PROPS()))
     if os.path.exists(fp):
         im = Image.open(fp); im.load(); return im
     d = Doc(1600, 2400)

@@ -10,7 +10,7 @@ from kit.compose import pose_matrix, part_matrix
 
 OUT = os.path.join(os.path.dirname(__file__), '..', 'out')
 BODY_HANDS = {'wom': [(320, 1100), (580, 1110)]}     # char-space hand centres drawn inside a body part
-f = ImageFont.truetype('C:/Windows/Fonts/ARLRDBD.TTF', 16)
+f = ImageFont.truetype(__import__('config').font_path(), 16)
 
 
 def hand_boxes(shot, t):

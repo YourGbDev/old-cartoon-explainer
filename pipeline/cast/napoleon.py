@@ -37,6 +37,9 @@ def draw_head(d, expr='neutral', hat=True, sd='nap'):
     # neck
     # ears
     for sg, ex in ((-1, 268), (1, 632)):
+        if far_ear(sg):          # hidden by a three-quarter turn
+            continue
+        ex += TURN[0] * 30
         E = ellipse_pts(ex, 430, 24, 38, 14, rot=sg * .2)
         d.shape(E, SKIN if sg < 0 else SKIN_D, sd + 'ear%d' % sg, 3.6, jit=0.8)
         d.ink([(ex + sg * 4, 408), (ex - sg * 8, 428), (ex + sg * 2, 452)], 2.6, sd + 'earin%d' % sg, taper=(.3, .5))

@@ -6,7 +6,7 @@ from PIL import Image, ImageDraw, ImageFont
 from cast import napoleon as N, others as O
 
 OUT = os.path.join(os.path.dirname(__file__), '..', 'out')
-f = ImageFont.truetype('C:/Windows/Fonts/ARLRDBD.TTF', 18)
+f = ImageFont.truetype(__import__('config').font_path(), 18)
 chars = [N.make(), N.make_boney(), O.make_gillray(), O.make_doctor(), O.make_grenadier()] + list(O.make_extras().values())
 tiles = []
 for C in chars:

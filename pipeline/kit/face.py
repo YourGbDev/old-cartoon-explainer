@@ -280,3 +280,66 @@ def skin_specks(d, P, count, seed='spk'):
 def cloth(d, P, count, color, seed='cl', length=10, angle=1.25, op=.55):
     """fine drawn-in cloth texture: loose parallel hatch flecks"""
     ticks(d, P, count, length, angle, seed, 1.5, color, op=op, spread=.18)
+
+
+# ---------------------------------------------------------------- three-quarter turn
+# TURN[0] in [-1, 1]: >0 the face turns toward screen right, <0 toward screen left. Set by the engine while it
+# rasterises head variants (head_x^r / ^l). Features slide toward the turn; the far eye and brow narrow; the nose
+# leads the turn and points that way; the mouth narrows a little. Callers hide the far ear (see far_ear()).
+TURN = [0.0]
+_SHIFT = dict(eye=48, brow=48, nose=68, mouth=54, nl=46)
+
+
+def far_ear(sg):
+    """True if the ear on side sg (-1 screen-left, +1 screen-right) is hidden by the turn"""
+    return sg * TURN[0] > 0.3
+
+
+def _squash(d, cx, cy, k, fn):
+    d.items.append('<g transform="translate(%.1f,%.1f) scale(%.3f,1) translate(%.1f,%.1f)">' % (cx, cy, k, -cx, -cy))
+    try:
+        return fn()
+    finally:
+        d.items.append('</g>')
+
+
+_eye0, _brow0, _nose0, _mouth0, _nl0 = eye, brow, nose_lump, mouth, nasolabial
+
+
+def eye(d, cx, cy, s, state='open', side=1, *a, **k):
+    t = TURN[0]
+    if not t:
+        return _eye0(d, cx, cy, s, state, side, *a, **k)
+    cx = cx + t * _SHIFT['eye']
+    if side * t > 0:                                   # the far eye narrows
+        return _squash(d, cx, cy, 1 - 0.3 * abs(t), lambda: _eye0(d, cx, cy, s, state, side, *a, **k))
+    return _eye0(d, cx, cy, s, state, side, *a, **k)
+
+
+def brow(d, cx, cy, s, state='neutral', side=1, *a, **k):
+    t = TURN[0]
+    if not t:
+        return _brow0(d, cx, cy, s, state, side, *a, **k)
+    cx = cx + t * _SHIFT['brow']
+    if side * t > 0:
+        return _squash(d, cx, cy, 1 - 0.3 * abs(t), lambda: _brow0(d, cx, cy, s, state, side, *a, **k))
+    return _brow0(d, cx, cy, s, state, side, *a, **k)
+
+
+def nose_lump(d, cx, cy, s, seed='nose', fill=SKIN, kind='bulb', side=1):
+    t = TURN[0]
+    if not t:
+        return _nose0(d, cx, cy, s, seed, fill, kind, side)
+    return _nose0(d, cx + t * _SHIFT['nose'], cy, s, seed, fill, kind, 1 if t > 0 else -1)
+
+
+def mouth(d, cx, cy, s, state='neutral', *a, **k):
+    t = TURN[0]
+    if not t:
+        return _mouth0(d, cx, cy, s, state, *a, **k)
+    cx = cx + t * _SHIFT['mouth']
+    return _squash(d, cx, cy, 1 - 0.14 * abs(t), lambda: _mouth0(d, cx, cy, s, state, *a, **k))
+
+
+def nasolabial(d, cx, cy, s, *a, **k):
+    return _nl0(d, cx + TURN[0] * _SHIFT['nl'], cy, s, *a, **k)

@@ -9,6 +9,19 @@ description: Make short vertical (9:16) narrated story, history and "what if" vi
 
 The worked example is *How Napoleon Lost to a Cartoonist*: `pipeline/cast`, `pipeline/sets`, `pipeline/edit/shots.py` (the full 84 s episode, made before the structure rules were followed) and `pipeline/edit/shots_test.py` (a 15 s cut that **does** follow them; copy its patterns). Read `references/style-bible.md` before drawing and `references/pipeline.md` before writing shots.
 
+## Quick start
+
+```
+cd pipeline
+python new_episode.py <name> --set house_night      # creates cast/<name>.py + edit/shots_<name>.py, runs QA
+SHOTS=shots_<name> python qa.py                     # one report: brief check, blank faces, arm/hand/view sheets
+SHOTS=shots_<name> python edit/render.py preview    # one still per shot
+SHOTS=shots_<name> python edit/render.py full 7     # render (master + upload copy)
+```
+Settings (font, fps, sizes, caption colours, VO path) live in `pipeline/config.py`; env vars `OCE_FONT`, `OCE_FPS`,
+`OCE_VO` override. Caches are versioned by a hash of the drawing code, so editing a character, set or prop
+re-renders it automatically (old versions: `python -c "import config; from kit.cachever import prune; print(prune(config.CACHE))"`).
+
 ## Workflow (the brief's `<start>`, with checks)
 
 1. **Inputs:** story (or pitch 5 ideas), length, voice, SFX pack, reference frames. Ask in one message.
@@ -21,7 +34,7 @@ The worked example is *How Napoleon Lost to a Cartoonist*: `pipeline/cast`, `pip
 8. **Test cut first:** render about 15 s (`SHOTS=shots_test`), look at pulled frames *at the whips* and at the reactions, then render the full video. A 15 s render takes about 5 min on 8 cores; 85 s takes about 25 min.
 9. **Report** what came out weaker than planned, honestly.
 
-Run everything from `pipeline/`. Choose the shot module with the `SHOTS` env var. **Stale caches are the #1 cause of "my fix didn't show"**: delete `cache/<key>_*` after editing a character, `cache/set_<name>_*` after editing a set, and `cache/prop_*` after editing a prop.
+Run everything from `pipeline/`. Choose the shot module with the `SHOTS` env var. Caches refresh themselves when drawing code changes (`kit/cachever.py`); if you edit data a cache can't see (an image file, a config value read at draw time), delete the matching `cache/*` files.
 
 ## How the pipeline meets the brief's structure
 
@@ -44,6 +57,30 @@ Run everything from `pipeline/`. Choose the shot module with the `SHOTS` env var
 | Captions arrive dim for 3 frames | `engine.draw_caption` | automatic |
 | SFX: one per event, peak on the impact frame, ~8 per 10 s, under the voice | `edit/sfx.py` makes whoosh, hit, boom, sting, chime, snap, pop, rise and crowd in code; a whoosh on every whip is automatic | `events()` in the shot module; a user's pack via `SFX_PACK = {'whoosh': 'path.wav', ...}` |
 
+## Camera and light (beyond the brief, measured from the creator's reference)
+
+| Tool | Use it like | Notes |
+|---|---|---|
+| Three-quarter head | `Actor(..., turn='l' \| 'r')` or `turns=[(t, 'r')]` | features slide toward the turn, far eye/brow narrow, nose leads, far ear hidden. Built from the same head drawing |
+| Back view | `Actor(..., view='back')` | head from behind (hair fills the face, hats kept) and body from behind (one coat colour, back seam). Built automatically for every character |
+| Walk cycle | automatic while `enter=` / `move=` runs; `walk=True` to walk in place | the body is split at the hips; legs swing, arms counter-swing, body bobs. Long dresses (no gap between the legs) fall back to a waddle |
+| Over the shoulder | a second `Actor(..., view='back', blur=6)` large and low in the foreground | near-camera actors are drawn last and out of focus |
+| Low / high angle | `Shot(..., angle=0.16)` (looking up, the subject looms) / `angle=-0.14` (looking down, small and alone) | a flat keystone tilt of the whole frame |
+| Perspective sets | `sets/perspective.py`: `toward`, `recede`, `depth_rows`, `quad_on_wall`; templates `room()` → `house_night`, `night_street` | one-point perspective: floorboards, road joints, walls, telegraph wires to the vanishing point |
+| Rim light | automatic per set (`edit/light.RIM`); `Shot(rim=False)` or `rim=((dx, dy), (r, g, b), width, opacity)` | a flat band on the lit side of every character, never a gradient |
+| Haze | automatic per set (`edit/light.HAZE`); `Shot(haze=False)` | far layers step toward the sky colour, one flat shift per layer |
+
+## True crime and real cases
+
+Use this when the story is a real crime, a real victim or a news case.
+- **Facts from sources only.** Use court records and reputable news. List the sources for the user, and say what couldn't be confirmed (brief: check every fact).
+- **Use the record's words:** "was convicted of", "police say", "pleaded guilty". Never call anyone a killer beyond what the record says.
+- **Never draw a real living person (brief).** Perpetrators, family and witnesses who are alive get invented, non-likeness characters: change age, build, hair and clothes, and don't use real photos as reference. Victims get a respectful, softer design: no comedic ugliness, stubble, gold teeth or grotesque mouths. Keep the caricature for neutral side roles.
+- **No graphic violence on screen.** Imply it: cut to the door closing, the porch light going out, the police tape. This also keeps the video monetisable.
+- **Avoid real identifying details** that aren't in the public record (current addresses, minors' names). When in doubt, generalise.
+- **The closing lesson** is about warning signs and awareness ("trust the pattern, not the performance"), never blaming the victim. A brief note on where to get help fits naturally at the end.
+- The perspective templates `house_night` and `night_street` are the starting sets for this genre.
+
 ## Rules learned the hard way
 
 - **One emotion per shot. The body and the world carry the shot, not the face.** Measured on the creator's reference: real shots run about 2–3 s (holding 5–7 s while an action plays out), a character keeps one emotion for the whole shot and changes once on the key word, and faces stay alive with tears, quivers and blinks. What changes every second is an action: a step, a sip, a raised hand, a fire spreading, a crowd filling in. Our first test cycled emotions every 0.5 s and read as repetitive flicker.
@@ -55,6 +92,7 @@ Run everything from `pipeline/`. Choose the shot module with the `SHOTS` env var
 - **At least one big thrown shadow per set,** plus the character's silhouette on the wall (`shadow=WALL`).
 - **Hands:** draw the fingers first, lay the palm fill over their roots, and ink only the palm's outer sides. Use one soft crease per finger, small pale nails, and a fist that is a knuckle ridge. **`hand(..., ang)` means the screen direction the fingers point, for lit and mirrored hands alike.** `hand()` handles the mirror itself, so never add `+π` anywhere. That bug once flipped every right hand back over its sleeve, and the extras' right hands too. The relaxed pose keeps the fingers together and gently curled; a fan of fingers reads as a claw.
 - **No floating hands:** every hand hangs from a sleeve. Extras get real arms through `arm()`, not bare `hand()` calls beside the body.
+- **`python qa.py` runs every check below in one go and writes `out/<NAME>_qa.md`.** Open every image it lists.
 - **Two hand checks after any change to hands, arms or bodies:**
   - `python sheets/arm_sheet.py` shows every arm pose and every body of every character.
   - `SHOTS=<module> python sheets/hand_audit.py` crops every visible hand from every shot, at screen size.

@@ -115,7 +115,8 @@ def _draw(d):
 
 def image():
     """2000x3000 world image (set units x1.25)"""
-    fp = os.path.join(CACHE, 'prop_sthelena.png')
+    from kit.cachever import PROPS
+    fp = os.path.join(CACHE, 'prop_sthelena@%s.png' % PROPS())
     if os.path.exists(fp):
         im = Image.open(fp); im.load(); return im
     d = Doc(1600, 2400)

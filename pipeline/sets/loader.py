@@ -3,6 +3,7 @@ import os
 import numpy as np
 from PIL import Image, ImageFilter
 from kit.ink import Doc, raster
+from kit.cachever import SETS as SETS_VER
 from sets.sets import SETS, SW, SH
 
 CACHE = os.path.join(os.path.dirname(__file__), '..', 'cache')
@@ -22,7 +23,7 @@ class SetLayers:
                 continue
             fn, depth = spec[k]
             self.depth[k] = depth
-            fp = os.path.join(CACHE, 'set_%s_%s.png' % (name, k))
+            fp = os.path.join(CACHE, 'set_%s_%s@%s.png' % (name, k, SETS_VER()))
             if os.path.exists(fp):
                 im = Image.open(fp); im.load()
             else:
@@ -41,7 +42,7 @@ class SetLayers:
     def blurred(self, k, rad):
         key = (k, rad)
         if key not in self.blur:
-            fp = os.path.join(CACHE, 'set_%s_%s_b%d.png' % (self.name, k, rad))
+            fp = os.path.join(CACHE, 'set_%s_%s_b%d@%s.png' % (self.name, k, rad, SETS_VER()))
             if os.path.exists(fp):
                 im = Image.open(fp); im.load()
             else:

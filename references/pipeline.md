@@ -3,6 +3,11 @@
 All paths are relative to `pipeline/`. Run scripts from that folder.
 
 ```
+config.py   new_episode.py   qa.py          settings / starter / one-command QA
+templates/  cast_template.py, shots_template.py   (filled in by new_episode.py)
+kit/        cachever.py (code-hash cache names)   views.py (back views, split legs for walking)
+sets/       perspective.py (vanishing-point helpers, house_night, night_street)   field2.py (Austerlitz / Waterloo)
+edit/       light.py (rim light, haze)   shots_demo.py (camera tools demo)
 kit/      ink.py (Doc, palette, ink + texture primitives, raster)   face.py (eyes, brows, noses, mouths, teeth, stubble)
           hands.py   rig.py (Character, Part, limb_poly, shaded, cache)   headgen.py (parametric heads for extras)
           compose.py (affine paste, draw_character, place_matrix)   finish.py (old_cartoon)

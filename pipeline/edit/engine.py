@@ -2,13 +2,14 @@
 import os, sys, math, json
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
 from kit.compose import draw_character, place_matrix, T, S, R, paste
 from kit.finish import old_cartoon
 from sets.loader import SetLayers
 
-OW, OH = 1080, 1920
-FPS = 30
+import config as CFG
+OW, OH = CFG.OW, CFG.OH
+FPS = CFG.FPS
 WORLD_W, WORLD_H = 2000, 3000          # set layer pixel space
 C0 = np.array([WORLD_W / 2, WORLD_H / 2])
 _sets = {}
@@ -99,7 +100,7 @@ class Actor:
     def __init__(self, C, x, y, s, flip=False, head='neutral', arms=('arm_l_down', 'arm_r_down'), heads=None,
                  armsched=None, hat=True, rot=0.0, bob=1.0, sway=1.0, shake=0.0, stamp=0.0, enter=None, move=None,
                  blink=True, shadow=None, only=None, seed=0, extra=None, anchor=None, scale_to=None,
-                 pump=None, darts=True, sweat=None):
+                 pump=None, darts=True, sweat=None, view='front', turn=None, turns=None, walk=None, blur=0):
         self.C, self.x, self.y, self.s, self.flip = C, x, y, s, flip
         self.head, self.heads, self.arms, self.armsched = head, heads or [], arms, armsched or []
         self.hat, self.rot, self.bob, self.sway, self.shake, self.stamp = hat, rot, bob, sway, shake, stamp
@@ -107,6 +108,10 @@ class Actor:
         self.seed, self.extra, self.scale_to = seed, extra, scale_to
         self.pump = pump or {}            # {'arm_r': (amp_rad, hz)} looping arm action (fist pump, wave, stir)
         self.darts, self.sweat = darts, sweat   # sweat: None = auto on shock/fear/awe, True/False to force
+        self.view = view                   # 'front' | 'back' (over-the-shoulder, walking away)
+        self.turn, self.turns = turn, turns or []   # three-quarter head: 'l' | 'r' | None, or a schedule
+        self.walk = walk                   # None = walk while entering/moving; True = walk in place; False = never
+        self.blur = blur                   # px: a near-camera foreground actor (over-the-shoulder) is out of focus
         self.anchor = anchor or ((550, 1850) if C.key == 'gren' else (450, 1440))
         r = np.random.default_rng(seed + 101)
         self._darts = []                   # (t_start, t_end, '~l'/'~r')
@@ -134,27 +139,25 @@ class Actor:
         return ''
 
     def _variant(self, base, suffix):
-        """create head_x~l / ~r on demand: same drawing with the pupils shifted"""
-        name = base + suffix
-        if name not in self.C.parts and base in self.C.parts:
-            import kit.face as KF
-            src = self.C.parts[base]
-            dx = -0.55 if suffix == '~l' else 0.55
+        return head_variant(self.C, base, '', suffix)
 
-            def fn(d, f=src.fn, dx=dx):
-                KF.LOOK_SHIFT[0] = dx
-                try:
-                    f(d)
-                finally:
-                    KF.LOOK_SHIFT[0] = 0.0
-            self.C.add(name, fn, src.pivot, src.z)
-        return name if name in self.C.parts else base
+    def walking(self, t, t0):
+        if self.walk is not None:
+            return bool(self.walk)
+        if t0 is None:
+            return False
+        if self.enter and (t - t0) < self.enter[1]:
+            return True
+        if self.move:
+            (_, _), d0, d1 = self.move
+            return d0 <= (t - t0) < d1
+        return False
 
     def mood(self, t):
         return pick(self.heads, t, self.head)
 
     # ---------- per-frame parts + local poses
-    def parts(self, t):
+    def parts(self, t, t0=None):
         mood = self.mood(t)
         hname = mood
         if self.blink and hname not in ('dead', 'blink', 'joy', 'laugh', 'tantrum') and blink_on(t, self.seed):
@@ -163,12 +166,21 @@ class Actor:
         if pre + hname not in self.C.parts:
             hname = 'neutral'
         head = pre + hname
-        if self.darts and hname not in self.NO_DART:
-            k = self._dart(t)
-            if k:
-                head = self._variant(head, k)
+        turn = pick(self.turns, t, self.turn)
+        dart = self._dart(t) if (self.darts and hname not in self.NO_DART and self.view != 'back') else ''
+        body = 'body'
+        if self.view == 'back':
+            head, body = back_parts(self.C, pre)
+        elif turn or dart:
+            head = head_variant(self.C, head, turn or '', dart)
         arms = pick(self.armsched, t, self.arms)
-        names = list(arms) + ['body', 'epaulettes', head]
+        walking = self.walking(t, t0)
+        bodies = [body]
+        if walking:
+            legs = walk_parts(self.C, body)
+            if legs:
+                bodies = legs
+        names = list(arms) + bodies + ['epaulettes', head]
         if self.only:
             names = [n for n in names if any(n.startswith(o) for o in self.only)]
         names = [n for n in names if n in self.C.parts]
@@ -192,9 +204,16 @@ class Actor:
                     off = _wrap(arm_dir(self.C, o) - arm_dir(self.C, n))
                     swing[n] = off * math.exp(-dt * 11) * math.cos(dt * 15)
         out = []
+        stride = (t - (t0 or 0)) * 2 * math.pi * 1.9
         for n in names:
             p = {}
-            if n == 'body':
+            if n.endswith('^legL') or n.endswith('^legR'):
+                p['ang'] = (0.34 if n.endswith('^legL') else -0.34) * math.sin(stride)
+            if n.startswith('body') and '^leg' not in n:
+                n_is_body = True
+            else:
+                n_is_body = False
+            if n_is_body:
                 p['sy'] = 1 + 0.008 * self.bob * math.sin(ph * 0.35 + self.seed) + 0.02 * sh
                 p['sx'] = 1 - 0.004 * self.bob * math.sin(ph * 0.35 + self.seed) - 0.012 * sh
                 if mood in ('shock', 'fear', 'awe'):
@@ -203,10 +222,12 @@ class Actor:
                     p['sy'] += 0.012 * math.sin(ph * 1.6)                  # chest heaving
                 elif mood in ('grief', 'sad'):
                     p['sy'] -= 0.015                                       # shoulders drop
+            if walking and (n_is_body or n.startswith('head') or n.startswith('arm') or n == 'epaulettes'):
+                p['dy'] = p.get('dy', 0) - abs(math.sin(stride)) * 9        # body rises on each step
             if n.startswith('head'):
                 p['ang'] = (0.025 * self.sway * math.sin(ph * 0.21 + self.seed)
                             + self.shake * 0.06 * math.sin(ph * 4.5) + 0.05 * sh)
-                p['dy'] = -6 * self.bob * math.sin(ph * 0.35 + self.seed) - abs(self.shake * 10 * math.sin(ph * 4.5))
+                p['dy'] = p.get('dy', 0) - 6 * self.bob * math.sin(ph * 0.35 + self.seed) - abs(self.shake * 10 * math.sin(ph * 4.5))
                 p['sy'] = 1 + 0.07 * sh
                 p['sx'] = 1 - 0.045 * sh
                 if mood in ('shock', 'fear', 'awe'):
@@ -225,6 +246,8 @@ class Actor:
                 side = 1 if n.startswith('arm_r') else -1             # arm_r sits screen-left: + swings it outward
                 a = 0.02 * self.bob * math.sin(ph * 0.3 + self.seed + len(n))
                 a += swing.get(n, 0.0)
+                if walking:
+                    a += (0.22 if n.startswith('arm_r') else -0.22) * math.sin(stride)     # arms swing opposite the legs
                 a += side * 0.55 * fl                                  # shock: hands fly off what they hold
                 if mood in ('grief', 'sad'):
                     a -= side * 0.06
@@ -249,9 +272,11 @@ class Actor:
             u = ease((t - t0) / dur)
             x = fx + (x - fx) * u
             walking = walking or u < 1
-        if walking:                                   # waddle: step bounce + side-to-side rock
-            y -= abs(math.sin((t - t0) * 9)) * 16
+        if walking and not walk_parts(self.C, 'body' if self.view != 'back' else 'body^b'):
+            y -= abs(math.sin((t - t0) * 9)) * 16            # no separable legs (long dress): waddle instead
             rot += 0.045 * math.sin((t - t0) * 9)
+        elif walking:
+            rot += 0.015 * math.sin((t - t0) * 2 * math.pi * 1.9)
         if self.scale_to:
             s1, d0, d1 = self.scale_to
             u = ease((t - t0 - d0) / max(d1 - d0, 1e-3))
@@ -290,6 +315,74 @@ class Actor:
         dr.polygon(pts, fill=(214, 233, 246, a), outline=(23, 11, 8, a), width=max(2, int(3 * k)))
 
 
+def keystone(frame, k):
+    """camera tilt as a flat keystone: k > 0 low angle (verticals converge upward, the subject looms),
+    k < 0 high angle (verticals converge downward, the subject shrinks). |k| ~ 0.08-0.2."""
+    W, H = frame.size
+    b = abs(k) * W * 0.5
+    if k > 0:   # source quad: top edge full width, bottom edge narrower -> bottom magnified
+        quad = (0, 0, b, H, W - b, H, W, 0)
+    else:
+        quad = (b, 0, 0, H, W, H, W - b, 0)
+    return frame.transform((W, H), Image.QUAD, quad, resample=Image.BICUBIC)
+
+
+def head_variant(C, base, turn, dart):
+    """head drawn with a three-quarter turn ('l'/'r') and/or eye dart ('~l'/'~r'): same drawing fn, globals set"""
+    name = base + (('^' + turn) if turn else '') + dart
+    if name not in C.parts and base in C.parts:
+        import kit.face as KF
+        src = C.parts[base]
+        tv = {'r': 0.9, 'l': -0.9}.get(turn, 0.0)
+        lv = {'~l': -0.55, '~r': 0.55}.get(dart, 0.0)
+
+        def fn(d, f=src.fn, tv=tv, lv=lv):
+            KF.TURN[0], KF.LOOK_SHIFT[0] = tv, lv + tv * 0.5
+            try:
+                f(d)
+            finally:
+                KF.TURN[0], KF.LOOK_SHIFT[0] = 0.0, 0.0
+        C.add(name, fn, src.pivot, src.z)
+    return name if name in C.parts else base
+
+
+def back_parts(C, pre='head_'):
+    """register head^b / body^b (built from the neutral head and the body) and return their names"""
+    from kit import views as V
+    hb, bb = pre + 'back', 'body^b'
+    src = pre + 'neutral' if pre + 'neutral' in C.parts else 'head_neutral'
+    if hb not in C.parts:
+        C.add(hb, None, C.parts[src].pivot, C.parts[src].z, derive=(src, V.back_head(C.key)))
+    if bb not in C.parts and 'body' in C.parts:
+        C.add(bb, None, C.parts['body'].pivot, C.parts['body'].z, derive=('body', V.back_body()))
+    return hb, bb
+
+
+_walk = {}
+
+
+def walk_parts(C, body='body'):
+    """split `body` at the hips once; returns [legL, legR, upper] part names, or None if the legs never separate"""
+    key = (C.key, body)
+    if key not in _walk:
+        from kit import views as V
+        if body not in C.parts:
+            _walk[key] = None
+            return None
+        img, ox, oy = C.image(body)
+        hips = V.find_hips(img, ox, oy, C.scale)
+        if hips is None:
+            _walk[key] = None
+        else:
+            hy, lx, rx, sx = hips
+            z = C.parts[body].z
+            C.add(body + '^legL', None, (lx, hy), z - 0.4, derive=(body, V.split_part('legL', hips, C.scale)))
+            C.add(body + '^legR', None, (rx, hy), z - 0.4, derive=(body, V.split_part('legR', hips, C.scale)))
+            C.add(body + '^up', None, C.parts[body].pivot, z, derive=(body, V.split_part('up', hips, C.scale)))
+            _walk[key] = [body + '^legL', body + '^legR', body + '^up']
+    return _walk[key]
+
+
 def _wrap(a):
     return (a + math.pi) % (2 * math.pi) - math.pi
 
@@ -323,7 +416,7 @@ def fling(dt):
 class Shot:
     def __init__(self, t0, t1, set_name=None, cam0=(1000, 1500, 1500), cam1=None, actors=(), tint=None,
                  under=None, over=None, bg=None, handheld=0.35, punch=None, cam_depth=0.88, kind='medium',
-                 life=None, blur=None, whip=None):
+                 life=None, blur=None, whip=None, rim=None, haze=None, angle=0.0):
         self.t0, self.t1, self.set, self.cam0, self.cam1 = t0, t1, set_name, cam0, cam1 or cam0
         self.actors, self.tint, self.under, self.over, self.bg = list(actors), tint, under, over, bg
         self.handheld, self.punch, self.cam_depth = handheld, punch, cam_depth
@@ -331,6 +424,9 @@ class Shot:
         self.life = life or []    # background life: fn(frame, t, M) drawn behind the actors
         self.blur = blur          # px blur on the set behind the action; None = automatic for close-ups
         self.whip = whip          # transition INTO this shot: 'blur' or 'zoom' (None = auto)
+        self.rim = rim            # None = the set's default rim light (edit/light.RIM), False = off
+        self.haze = haze          # None = the set's default haze (edit/light.HAZE), False = off
+        self.angle = angle        # camera tilt: >0 low angle (looking up), <0 high angle (looking down)
 
     def cam(self, t):
         u = ease((t - self.t0) / max(self.t1 - self.t0, 1e-3))
@@ -367,7 +463,7 @@ def layout(shot, t):
     rects = []
     for A in shot.actors:
         M = mid_M @ A.matrix(t, shot.t0)
-        for n, p in A.parts(t):
+        for n, p in A.parts(t, shot.t0):
             if not (n.startswith('head') or n.startswith('arm')) or n in HIDDEN_HANDS:
                 continue
             img, ox, oy = A.C.image(n)
@@ -394,7 +490,7 @@ CAPTION_YS = (1450, 1590, 1310, 1720, 1800, 1180)
 
 def caption_y(shot, t, text):
     """brief: keep captions clear of faces and hands. Pick the first lane that doesn't overlap any."""
-    w = font(94).getlength(text) + 30
+    w = font(CFG.CAPTION_SIZE).getlength(text) + 30
     rects = layout(shot, t)
     best, best_ov = CAPTION_YS[0], None
     for y in CAPTION_YS:
@@ -437,7 +533,8 @@ def render_shot_frame(shot, t):
         layers = L.layers()
         mid_M = cam_matrix(cam, shot.cam_depth)
     act_layer = Image.new('RGBA', (OW, OH), (0, 0, 0, 0))
-    posed = [(A, A.parts(t), mid_M @ A.matrix(t, shot.t0)) for A in shot.actors]
+    posed = [(A, A.parts(t, shot.t0), mid_M @ A.matrix(t, shot.t0)) for A in shot.actors if not A.blur]
+    near = [(A, A.parts(t, shot.t0), mid_M @ A.matrix(t, shot.t0)) for A in shot.actors if A.blur]
 
     def draw_actors():
         for A, parts, M in posed:
@@ -455,6 +552,9 @@ def render_shot_frame(shot, t):
         if k == 'fg':
             break
         img = L.blurred(k, blur) if blur else L.img[k]
+        from edit import light as LT
+        hz = LT.HAZE.get(shot.set) if shot.haze is None else shot.haze
+        img = LT.hazed(img, L.depth[k], hz, (shot.set, k, blur))
         M = cam_matrix(cam, L.depth[k]) @ S(1)
         paste(frame, img, M)
         if k in ('back', 'frame') and (k == 'frame' or 'frame' not in layers):
@@ -476,17 +576,30 @@ def render_shot_frame(shot, t):
         a = np.asarray(act_layer).astype(np.float32)
         a[..., :3] *= np.array(shot.tint, np.float32)
         act_layer = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+    from edit import light as LT
+    rim = LT.RIM.get(shot.set) if shot.rim is None else shot.rim
+    act_layer = LT.rim_light(act_layer, rim)
     frame.alpha_composite(act_layer)
     if 'fg' in layers:
         fg = L.blurred('fg', int(blur * 1.6)) if blur else L.img['fg']
         paste(frame, fg, cam_matrix(cam, L.depth['fg']))
+    # near-camera actors (over-the-shoulder): drawn last, out of focus, same tint
+    for A, parts, M in near:
+        lay = Image.new('RGBA', (OW, OH), (0, 0, 0, 0))
+        draw_character(lay, A.C, parts, M, lw=line_lw(M))
+        if shot.tint is not None:
+            a_ = np.asarray(lay).astype(np.float32); a_[..., :3] *= np.array(shot.tint, np.float32)
+            lay = Image.fromarray(np.clip(a_, 0, 255).astype(np.uint8))
+        frame.alpha_composite(lay.filter(ImageFilter.GaussianBlur(A.blur)))
     if shot.over:
         shot.over(frame, t, mid_M)
+    if shot.angle:
+        frame = keystone(frame, shot.angle)
     return frame
 
 
 # ---------------------------------------------------------------- captions
-FONT = 'C:/Windows/Fonts/ARLRDBD.TTF'
+FONT = CFG.font_path()
 _fonts = {}
 
 
@@ -522,9 +635,10 @@ def draw_caption(im, text, age, y=1450):
     """brief: each chunk arrives dim for 3 frames, then goes full"""
     d = ImageDraw.Draw(im)
     dim = age < 3 / FPS
-    fill = (128, 113, 13) if dim else (255, 226, 26)
-    stroke = (19, 7, 4) if dim else (38, 14, 8)
-    d.text((OW / 2, y), text, font=font(94), fill=fill, anchor='mm', stroke_width=9, stroke_fill=stroke)
+    fill = tuple(c // 2 for c in CFG.CAPTION_FILL) if dim else CFG.CAPTION_FILL
+    stroke = tuple(c // 2 for c in CFG.CAPTION_STROKE) if dim else CFG.CAPTION_STROKE
+    d.text((OW / 2, y), text, font=font(CFG.CAPTION_SIZE), fill=fill, anchor='mm', stroke_width=CFG.CAPTION_STROKE_W,
+           stroke_fill=stroke)
 
 
 def draw_callout(im, text, age, y=520, size=210, color=(255, 226, 26)):

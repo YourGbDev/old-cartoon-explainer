@@ -8,7 +8,7 @@ from cast import napoleon as N
 from sets.loader import SetLayers
 
 OUT = os.path.join(os.path.dirname(__file__), '..', 'out')
-REF = os.environ.get('REF_FRAME', os.path.join(os.path.dirname(__file__), '..', 'ref', 'frame.png'))   # a frame cropped from YOUR style reference
+REF = os.path.join(os.path.dirname(__file__), '..', '..', 'ref', 'f11.png')
 
 
 def frame(expr='shock', set_name='hall'):
@@ -34,9 +34,7 @@ if __name__ == '__main__':
     expr = sys.argv[1] if len(sys.argv) > 1 else 'shock'
     ours = frame(expr)
     ours.save(os.path.join(OUT, 'cmp_ours.png'))
-    if not os.path.exists(REF):
-        print('no reference frame at', REF, '- saved out/cmp_ours.png only'); sys.exit(0)
-    ref = Image.open(REF).convert('RGB').resize((675, 1102), Image.LANCZOS)
+    ref = Image.open(REF).convert('RGB')
     side = Image.new('RGB', (675 * 2 + 10, 1102), (0, 0, 0))
     side.paste(ref, (0, 0)); side.paste(ours, (685, 0))
     side.save(os.path.join(OUT, 'cmp_side.png'))

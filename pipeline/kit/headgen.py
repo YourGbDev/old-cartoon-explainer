@@ -28,6 +28,9 @@ def build_head(d, spec, expr, sd):
     if spec.get('back'):
         spec['back'](d, drop, expr)
     for (ex, ey, rx, ry, sg) in spec.get('ears', []):
+        if far_ear(sg):
+            continue
+        ex += TURN[0] * 26
         E = ellipse_pts(ex, ey, rx, ry, 14, rot=sg * .2)
         d.shape(E, SKIN if sg < 0 else SKIN_D, sd + 'ear%d' % sg, 3.6, jit=0.8)
         d.ink([(ex + sg * rx * .2, ey - ry * .5), (ex - sg * rx * .35, ey), (ex + sg * rx * .1, ey + ry * .5)], 2.6,
