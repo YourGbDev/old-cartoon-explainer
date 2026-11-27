@@ -6,7 +6,7 @@ from PIL import Image
 from kit.compose import paste, T, S, R
 from cast import napoleon as N, others as O
 from edit.engine import Actor, Shot, draw_callout, caption_chunks, OW, OH
-from edit import props
+from edit import props, life as LF
 
 HERE = os.path.dirname(__file__)
 NIGHT = (0.78, 0.74, 1.0)      # actors in moonlight
@@ -154,14 +154,14 @@ def build():
              [Actor(nap, 1150, 2720, 0.92, head='joy', arms=('arm_l_hip', 'arm_r_point'), seed=26)]),
         # 22 ...and lost it all at Waterloo
         Shot(74.75, 76.65, 'waterloo', (1100, 1700, 1150), (1100, 1600, 950),
-             [Actor(nap, 1150, 2720, 0.92, head='grief', arms=('arm_l_down', 'arm_r_down'), seed=27, bob=.4)], tint=RAIN),
+             [Actor(nap, 1150, 2720, 0.92, head='grief', arms=('arm_l_down', 'arm_r_down'), seed=27, bob=.4)], tint=RAIN, life=[LF.rain()]),
         # 23 But his longest defeat came from a cartoonist's pen
         Shot(76.65, 80.25, 'studio', (680, 1900, 950), (650, 1850, 780),
              [Actor(gil, 620, 2800, 0.95, head='neutral', arms=('arm_l_down', 'arm_r_quill'), heads=[(78.0, 'smug')],
                     shadow=WALL_R, seed=28)]),
         # 24 He didn't need to be taller.
         Shot(80.25, 81.6, 'waterloo', (1150, 1640, 960), (1150, 1620, 880),
-             [Actor(nap, 1150, 2720, 0.92, head='grief', arms=('arm_l_down', 'arm_r_down'), seed=27, bob=.4)], tint=RAIN),
+             [Actor(nap, 1150, 2720, 0.92, head='grief', arms=('arm_l_down', 'arm_r_down'), seed=27, bob=.4)], tint=RAIN, life=[LF.rain()]),
         # 25 He needed a better cartoonist.
         Shot(81.6, 84.2, cam0=(540, 1050, 1080), cam1=(540, 1000, 1180), bg=paper, handheld=.6,
              actors=[Actor(boney, 540, 1560, 0.95, head='tantrum', arms=('arm_l_fist', 'arm_r_fist'), stamp=.8, seed=29)]),

@@ -222,3 +222,22 @@ def grass(points, seed=11, color=(30, 36, 80), h=70):
                             width=max(2, int(5 * s)))
         _overlay(frame, d)
     return fn
+
+
+def rain(n=140, seed=12, angle=0.28, speed=2600, length=70, color=(205, 210, 235), alpha=150):
+    """falling rain: slanted pale streaks over the whole frame (screen space, so it never shows set edges)"""
+    r = np.random.default_rng(seed)
+    X = r.uniform(0, 1, n); Y = r.uniform(0, 1, n); S = r.uniform(.7, 1.3, n)
+
+    def fn(frame, t, M):
+        W, H = frame.size
+        dx, dy = math.sin(angle), math.cos(angle)
+
+        def d(dr):
+            for i in range(n):
+                y = (Y[i] * (H + 200) + speed * S[i] * t) % (H + 200) - 100
+                x = (X[i] * (W + 300) + dx / dy * speed * S[i] * t) % (W + 300) - 150
+                L = length * S[i]
+                dr.line([(x, y), (x + dx * L, y + dy * L)], fill=color + (alpha,), width=3)
+        _overlay(frame, d)
+    return fn

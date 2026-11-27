@@ -302,6 +302,43 @@ def studio_mid(d):
         if reg is not None:
             d.end_group(mark, clip=cid)
     sparkle(d, 1160, 1395, 13)
+    # a line of fresh prints drying overhead, pegged on a string
+    d.ink([(0, 560), (1600, 620)], 2.6, 'dryline', taper=(0, 0))
+    for k in range(7):
+        x = 90 + k * 215; y = 560 + x * 60 / 1600
+        P = [(x, y + 4), (x + 150, y + 10), (x + 146, y + 200), (x - 4, y + 194)]
+        d.shape(P, mix(CREAM, GOLD, .08), 'dry%d' % k, 3.0, jit=.6)
+        cx = x + 74
+        d.fill(ellipse_pts(cx, y + 80, 26, 22, 10), SKIN, 'dryh%d' % k, .8)           # a scribbled caricature
+        d.fill([(cx - 46, y + 66), (cx + 46, y + 66), (cx, y + 40)], INK, 'dryhat%d' % k, .6)
+        d.fill([(cx - 22, y + 104), (cx + 22, y + 104), (cx + 18, y + 160), (cx - 18, y + 160)], COBALT if k % 2 else RED, 'dryb%d' % k, .6)
+        d.ink([(x + 16, y + 180), (x + 130, y + 184)], 2.0, 'drytxt%d' % k, taper=(.2, .3))
+        d.shape([(x + 66, y - 6), (x + 84, y - 6), (x + 82, y + 22), (x + 68, y + 22)], WOOD, 'peg%d' % k, 2.0, jit=.1, breaks=1)
+    # the rolling etching press: heavy frame, two rollers, a big star wheel
+    px, py = 1250, 1500
+    for x0 in (px - 150, px + 120):
+        d.shape([(x0, py), (x0 + 34, py), (x0 + 34, py - 330), (x0, py - 330)], WOOD_D, 'pressl%d' % x0, 3.6, jit=.4)
+    d.shape([(px - 170, py - 330), (px + 170, py - 330), (px + 170, py - 360), (px - 170, py - 360)], WOOD_D, 'presst', 3.6, jit=.3)
+    for k, yy in enumerate((py - 250, py - 180)):
+        d.shape([(px - 130, yy - 26), (px + 130, yy - 26), (px + 130, yy + 26), (px - 130, yy + 26)], mix(COBALT_D, CREAM, .3), 'roll%d' % k, 3.0, jit=.3)
+    d.shape([(px - 200, py - 214), (px + 200, py - 214), (px + 200, py - 200), (px - 200, py - 200)], CREAM, 'pressbed', 2.4, jit=.2)
+    wx, wy = px + 200, py - 250
+    for k in range(6):
+        a = k * math.pi / 3 + .3
+        d.ink([(wx, wy), (wx + math.cos(a) * 150, wy + math.sin(a) * 150)], 9, 'star%d' % k, color=WOOD_D, taper=(0, .25))
+        d.shape(ellipse_pts(wx + math.cos(a) * 156, wy + math.sin(a) * 156, 12, 12, 10), WOOD, 'starn%d' % k, 2.2, jit=.1, breaks=1)
+    d.shape(ellipse_pts(wx, wy, 30, 30, 14), GOLD_D, 'starhub', 2.6, jit=.2)
+    wood_grain(d, [(px - 150, py - 320), (px - 116, py - 320), (px - 116, py), (px - 150, py)], 'pressg', 8, 30)
+    # crumpled sketches on the floor and a candle on the desk
+    rr = rng('crumple')
+    for k in range(7):
+        x, y = rr.uniform(150, 1450), rr.uniform(2050, 2350)
+        P = [(x + math.cos(a) * rr.uniform(20, 34), y + math.sin(a) * rr.uniform(16, 26)) for a in np.linspace(0, 2 * math.pi, 9)[:-1]]
+        d.shape(P, CREAM, 'crum%d' % k, 2.4, jit=1.5)
+        d.fine([(x - 14, y - 4), (x + 4, y + 6), (x + 16, y - 6)], 1.8, 'crumf%d' % k)
+    d.shape([(560, 1440), (580, 1440), (582, 1520), (558, 1520)], CREAM, 'scand', 2.4, jit=.1, breaks=1)
+    d.shape([(570, 1396), (580, 1420), (570, 1440), (560, 1420)], GOLD, 'scandf', 1.8, jit=.1, breaks=1)
+    d.shape(ellipse_pts(570, 1522, 36, 9, 12), GOLD_D, 'scands', 2.2, jit=.1, breaks=1)
 
 
 def studio_fg(d):
@@ -411,6 +448,47 @@ def street_mid(d):
     sparkle(d, 1290, 1446, 10)
     thrown_shadow(d, [(1430, 2400), (1456, 2400), (420, 2000), (380, 1990)], 'lpsh', .75, 2)
     thrown_shadow(d, [(380, 1990), (420, 2000), (330, 1940), (300, 1900), (360, 1925)], 'lpsh2', .75, 2)
+    # Londoners pressed against Humphrey's window, laughing at the prints (backs and three-quarter heads)
+    rr = rng('crowd')
+    hats = ('top', 'bonnet', 'tricorn', 'bare', 'top', 'bonnet', 'top', 'tricorn')
+    coats = (mix(COBALT_D, INK, .2), RED_D, mix(WOOD, INK, .2), mix(GOLD_D, INK, .2), mix(CREAM, COBALT, .3), COBALT, RED, WOOD_D)
+    for k in range(8):
+        x = 330 + k * 92 + rr.uniform(-12, 12)
+        y = 1720 + (k % 2) * 30
+        h = 300 + rr.uniform(-20, 30)
+        body = [(x - 44, y), (x + 44, y), (x + 38, y - h * .62), (x - 38, y - h * .62)]
+        d.shape(body, coats[k], 'cr%d' % k, 3.0, jit=.6)
+        hx, hy = x + rr.uniform(-6, 6), y - h * .62 - 34
+        d.shape(ellipse_pts(hx, hy, 32, 36, 12), SKIN if k % 3 else SKIN_D, 'crh%d' % k, 2.6, jit=.4)
+        if k % 2 == 0:                                                       # turned to us laughing: eye, nose, open grin
+            d.fill(ellipse_pts(hx + 8, hy - 6, 4, 5, 8), INK, 'cre%d' % k, .1)
+            d.ink([(hx + 16, hy - 2), (hx + 24, hy + 6), (hx + 16, hy + 8)], 2.4, 'crn%d' % k, taper=(.2, .4))
+            d.fill([(hx - 10, hy + 12), (hx + 14, hy + 12), (hx + 2, hy + 24)], MOUTH, 'crmo%d' % k, .2)
+        else:                                                                # facing the window: back of the head
+            d.fill([(hx - 32, hy - 6), (hx + 32, hy - 6), (hx + 30, hy + 20), (hx - 30, hy + 20)],
+                   mix(WOOD_D, INK, .4) if k % 4 == 1 else mix(GOLD_D, WOOD, .5), 'crhair%d' % k, 1.0)
+            d.fill(ellipse_pts(hx - 32, hy + 2, 7, 11, 8), SKIN_D, 'crear%d' % k, .2)
+        if hats[k] == 'top':
+            d.shape([(hx - 28, hy - 26), (hx + 28, hy - 26), (hx + 24, hy - 96), (hx - 24, hy - 96)], INK, 'crt%d' % k, 2.4, jit=.2)
+            d.shape([(hx - 42, hy - 22), (hx + 42, hy - 22), (hx + 42, hy - 32), (hx - 42, hy - 32)], INK, 'crtb%d' % k, 2.0, jit=.1)
+        elif hats[k] == 'bonnet':
+            d.shape([(hx - 42, hy + 10), (hx - 36, hy - 34), (hx, hy - 52), (hx + 36, hy - 34), (hx + 42, hy + 10), (hx + 26, hy - 14), (hx - 26, hy - 14)],
+                    CREAM, 'crb%d' % k, 2.6, jit=.3)
+        elif hats[k] == 'tricorn':
+            d.shape([(hx - 46, hy - 20), (hx, hy - 54), (hx + 46, hy - 20), (hx, hy - 32)], INK, 'crc%d' % k, 2.4, jit=.2)
+        for j in (-1, 1):                                                     # an arm or two pointing at the prints
+            if (k + j) % 3 == 0:
+                d.ink([(x + j * 36, y - h * .5), (x + j * 70, y - h * .82)], 18, 'cra%d%d' % (k, j), color=coats[k], taper=(.05, .2))
+                d.shape(ellipse_pts(x + j * 74, y - h * .86, 13, 13, 8), SKIN, 'crhand%d%d' % (k, j), 2.0, jit=.1, breaks=1)
+    contact_shadow(d, 680, 1730, 420, 26, mix(COBALT_D, INK, .5), 'crsh', .5)
+    # a hackney carriage at the kerb: big wheel and the door panel at the right edge
+    d.shape([(1500, 1660), (1600, 1660), (1600, 2000), (1490, 2000)], mix(COBALT_D, INK, .35), 'cab', 3.6, jit=.5)
+    d.shape([(1520, 1700), (1600, 1700), (1600, 1840), (1520, 1840)], mix(RED_D, INK, .2), 'cabdoor', 2.8, jit=.3)
+    d.shape(ellipse_pts(1545, 2060, 110, 110, 24), WOOD_D, 'cabw', 3.6, jit=.5)
+    for k in range(12):
+        a = k * math.pi / 6
+        d.ink([(1545, 2060), (1545 + math.cos(a) * 100, 2060 + math.sin(a) * 100)], 3, 'cabs%d' % k, taper=(.1, .1))
+    d.shape(ellipse_pts(1545, 2060, 18, 18, 10), GOLD, 'cabhub', 2.2, jit=.1)
 
 
 def street_fg(d):
@@ -470,6 +548,18 @@ def hall_room(d, m):
     for i in range(-6, 15):
         d.ink([(X(i * 130, 1600), 1600), (X(i * 130, SH), SH)], 2.2, 'hfv%d' % i, op=.75, taper=(.05, .1))
     ticks(d, rect(0, 1600, SW, SH), 260, 30, 0.05, 'hfsc', 2.6, INK, op=.5, spread=.15)
+    # red carpet runner to the throne: gold border, a scatter of gold bees
+    def CX_(x, y): return 800 + (x - 800) * (0.4 + (y - 1600) / 800 * .9)
+    car = [(CX_(650, 1720), 1720), (CX_(950, 1720), 1720), (CX_(950, SH), SH), (CX_(650, SH), SH)]
+    d.shape(car, tone(RED, m), 'carpet', 4.0, jit=.6)
+    for off in (24, 40):
+        d.ink([(CX_(650 + off, 1720), 1720), (CX_(650 + off, SH), SH)], 3.2, 'carb%d' % off, color=tone(GOLD, m), taper=(0, 0))
+        d.ink([(CX_(950 - off, 1720), 1720), (CX_(950 - off, SH), SH)], 3.2, 'carb2%d' % off, color=tone(GOLD, m), taper=(0, 0))
+    rr = rng('carbees')
+    for i in range(26):
+        y = 1760 + i * 24 + rr.uniform(-6, 6)
+        x = CX_(rr.uniform(720, 880), y)
+        d.fill(ellipse_pts(x, y, 6 + (y - 1700) / 140, 8 + (y - 1700) / 120, 8), tone(GOLD, m), 'cbee%d' % i, .2)
     d.ink([(0, 1600), (SW, 1600)], 4.4, 'hfl', taper=(0, 0))
 
 
@@ -499,6 +589,47 @@ def hall_mid(d):
         if reg is not None:
             d.end_group(mark, clip=cid)
     sparkle(d, 760, 975, 16)
+    # eagle standards flanking the throne: gilt eagle on a pole, tricolour hanging beneath
+    for k, x in enumerate((540, 1060)):
+        d.ink([(x, 1740), (x, 1180)], 6, 'stdp%d' % k, color=GOLD_D, taper=(0, 0))
+        eagle = [(x - 60, 1150), (x - 30, 1130), (x - 10, 1150), (x, 1120), (x + 10, 1150), (x + 30, 1130), (x + 60, 1150),
+                 (x + 40, 1170), (x + 14, 1168), (x + 8, 1190), (x - 8, 1190), (x - 14, 1168), (x - 40, 1170)]
+        d.shape(eagle, GOLD, 'eagle%d' % k, 3.0, jit=.4)
+        d.shape([(x - 26, 1190), (x + 26, 1190), (x + 22, 1206), (x - 22, 1206)], GOLD_D, 'eplate%d' % k, 2.4, jit=.2)
+        sparkle(d, x - 12, 1140, 10)
+        for i, c in enumerate((COBALT, CREAM, RED)):
+            d.fill([(x + 6 + i * 40, 1216), (x + 46 + i * 40, 1218), (x + 44 + i * 40, 1360 - i * 6), (x + 4 + i * 40, 1356 - i * 4)],
+                   c, 'stdf%d%d' % (k, i), .5)
+        d.outline(np.array([(x + 6, 1216), (x + 126, 1220), (x + 120, 1346), (x + 4, 1356)], float), 3.0, 'stdo%d' % k, 2)
+        for i in range(3):
+            d.fine([(x + 30 + i * 36, 1230), (x + 26 + i * 36, 1340)], 2.0, 'stdff%d%d' % (k, i))
+    # gold laurel wreath with an N over the throne
+    cx, cy, R = 800, 760, 120
+    for sgn in (-1, 1):
+        for i in range(11):
+            a = math.pi / 2 + sgn * (0.35 + i * 0.22)
+            px, py = cx + math.cos(a) * R, cy + math.sin(a) * R
+            leaf = ellipse_pts(px, py, 22, 9, 8, a + sgn * 1.2)
+            d.shape(leaf, GOLD, 'laurel%d%d' % (sgn, i), 2.0, jit=.15, breaks=1)
+    d.ink([(cx - 40, cy + 50), (cx - 40, cy - 50), (cx + 40, cy + 50), (cx + 40, cy - 50)], 12, 'bigN', color=GOLD, taper=(.05, .05))
+    d.ink([(cx - 40, cy + 50), (cx - 40, cy - 50), (cx + 40, cy + 50), (cx + 40, cy - 50)], 3.0, 'bigNo', taper=(.05, .05))
+    sparkle(d, cx + 52, cy - 58, 14)
+    # crystal chandelier: chain, gilt ring, candles, hanging drops
+    d.ink([(800, 0), (800, 240)], 4, 'chain', color=GOLD_D, taper=(0, 0))
+    ring = ellipse_pts(800, 300, 220, 40, 30)
+    d.shape(ring, GOLD, 'chring', 3.6, jit=.4)
+    d.shape(ellipse_pts(800, 300, 170, 26, 26), mix(GOLD_D, INK, .2), 'chring2', 2.4, jit=.3)
+    for i in range(9):
+        a = math.pi * (0.05 + 0.9 * i / 8)
+        x = 800 - math.cos(a) * 210
+        y = 300 + math.sin(a) * 30
+        d.ink([(800, 250), (x, y - 40)], 2.2, 'charm%d' % i, color=GOLD_D, taper=(0, .2))
+        d.shape([(x - 9, y - 40), (x + 9, y - 40), (x + 9, y - 90), (x - 9, y - 90)], CREAM, 'chc%d' % i, 2.2, jit=.1, breaks=1)
+        d.shape([(x, y - 122), (x + 9, y - 100), (x, y - 90), (x - 9, y - 100)], GOLD, 'chf%d' % i, 1.8, jit=.1, breaks=1)
+        for j in range(3):
+            d.shape(ellipse_pts(x + (j - 1) * 14, y + 26 + j % 2 * 12, 5, 11, 8), mix(CREAM, COBALT_L, .3), 'chd%d%d' % (i, j), 1.6, jit=.1, breaks=1)
+    sparkle(d, 700, 290, 14)
+    sparkle(d, 920, 310, 10)
 
 
 def hall_fg(d):
@@ -597,3 +728,9 @@ def battlefield(mood='sun'):
 
 SETS = dict(bedroom=bedroom, studio=studio, street=street, hall=hall, field=lambda: battlefield('sun'),
             waterloo=lambda: battlefield('rain'))
+
+
+# v2 battlefield (detailed world: fog, village, armies, command post) replaces the original field/waterloo
+from sets.field2 import battlefield2
+SETS['field'] = lambda: battlefield2('sun')
+SETS['waterloo'] = lambda: battlefield2('rain')
