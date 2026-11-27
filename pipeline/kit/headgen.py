@@ -35,7 +35,7 @@ def build_head(d, spec, expr, sd):
         d.shape(E, SKIN if sg < 0 else SKIN_D, sd + 'ear%d' % sg, 3.6, jit=0.8)
         d.ink([(ex + sg * rx * .2, ey - ry * .5), (ex - sg * rx * .35, ey), (ex + sg * rx * .1, ey + ry * .5)], 2.6,
               sd + 'earin%d' % sg, taper=(.3, .5))
-    Q = d.fill(J(spec['outline']), SKIN, sd + 'head', 1.4)
+    Q = d.fill(turn_outline(J(spec['outline']), cx), SKIN, sd + 'head', 1.4)
     light_split(d, Q, SKIN_D, -1.35, spec.get('sliver', 170) * 0.8, sd + 'hs')
     if spec.get('shade_band'):
         cidh = d.clip(Q)

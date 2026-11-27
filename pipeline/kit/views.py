@@ -96,7 +96,7 @@ def back_body():
         rgb = a[..., :3].astype(np.int16)
         H = alpha.shape[0]
         hips = find_hips(img, 0, 0, 1)
-        hip_row = int(hips[0]) if hips else H
+        hip_row = int(hips[0]) if hips else int(H * 0.68)      # legs too close to detect: assume hips at ~2/3
         up = alpha.copy(); up[hip_row:] = False
         lum = rgb.mean(-1)
         cand = up & (lum > 60) & (lum < 200) & ~((rgb[..., 0] > 200) & (rgb[..., 1] < 160) & (rgb[..., 2] < 150))
@@ -127,19 +127,19 @@ def back_body():
 def find_hips(img, ox, oy, scale):
     """char-space (hip_y, left_leg_x, right_leg_x, split_x) or None if the legs never separate (long dress)"""
     alpha = np.asarray(img.getchannel('A')) > 60
-    H = alpha.shape[0]
-    hip = None
+    H, W = alpha.shape
+    minw = max(12, int(W * 0.06))                     # a leg is a real width, not a sliver of outline
+    hip, rows = None, 0
     for y in range(H - 1, int(H * 0.35), -1):
-        row = alpha[y]
-        xs = np.nonzero(row)[0]
+        xs = np.nonzero(alpha[y])[0]
         if len(xs) == 0:
             continue
-        runs = np.split(xs, np.nonzero(np.diff(xs) > 6)[0] + 1)
+        runs = [r for r in np.split(xs, np.nonzero(np.diff(xs) > 6)[0] + 1) if len(r) >= minw]
         if len(runs) >= 2:
-            hip = (y, runs)
+            hip = (y, runs); rows += 1
         elif hip is not None and y < hip[0] - 3:
             break
-    if hip is None:
+    if hip is None or rows < H * 0.06:              # legs must stay apart over a real height
         return None
     y, runs = hip
     runs = sorted(runs, key=len, reverse=True)[:2]

@@ -295,6 +295,43 @@ def far_ear(sg):
     return sg * TURN[0] > 0.3
 
 
+def turn_outline(P, cx):
+    """turn the head mass itself: the far side flattens, the back of the head bulges out, the lower face (jaw/chin)
+    swings toward the turn. TURN 0.9 = three-quarter, 1.6 = profile."""
+    t = TURN[0]
+    if not t:
+        return P
+    P = np.asarray(P, float).copy()
+    ys = P[:, 1]; y0, y1 = ys.min(), ys.max()
+    sg = 1 if t > 0 else -1
+    a = min(abs(t), 1.6)
+    for i, (x, y) in enumerate(P):
+        dx = x - cx
+        v = (y - y0) / max(y1 - y0, 1)                 # 0 crown .. 1 chin
+        if dx * sg > 0:                                # far side: flatten
+            dx *= 1 - 0.28 * a
+        else:                                          # back of the head: bulge, most at mid-height
+            dx *= 1 + 0.10 * a * (1 - abs(v - .45) * 1.4)
+        P[i, 0] = cx + dx + sg * a * 26 * v           # lower face swings toward the turn
+    EDGE[0] = P
+    return P
+
+
+EDGE = [None]      # the last turned head outline (profile features attach to its front edge)
+
+
+def front_edge(y, sg):
+    P = EDGE[0]
+    if P is None:
+        return None
+    from .ink import catmull
+    D = catmull(P, 6, True)
+    near = D[np.abs(D[:, 1] - y) < 14]
+    if len(near) == 0:
+        return None
+    return near[:, 0].max() if sg > 0 else near[:, 0].min()
+
+
 def _squash(d, cx, cy, k, fn):
     d.items.append('<g transform="translate(%.1f,%.1f) scale(%.3f,1) translate(%.1f,%.1f)">' % (cx, cy, k, -cx, -cy))
     try:
@@ -311,6 +348,8 @@ def eye(d, cx, cy, s, state='open', side=1, *a, **k):
     if not t:
         return _eye0(d, cx, cy, s, state, side, *a, **k)
     cx = cx + t * _SHIFT['eye']
+    if side * t > 0 and abs(t) > 1.2:                  # profile: the far eye is hidden behind the nose
+        return None
     if side * t > 0:                                   # the far eye narrows
         return _squash(d, cx, cy, 1 - 0.3 * abs(t), lambda: _eye0(d, cx, cy, s, state, side, *a, **k))
     return _eye0(d, cx, cy, s, state, side, *a, **k)
@@ -321,6 +360,8 @@ def brow(d, cx, cy, s, state='neutral', side=1, *a, **k):
     if not t:
         return _brow0(d, cx, cy, s, state, side, *a, **k)
     cx = cx + t * _SHIFT['brow']
+    if side * t > 0 and abs(t) > 1.2:
+        return None
     if side * t > 0:
         return _squash(d, cx, cy, 1 - 0.3 * abs(t), lambda: _brow0(d, cx, cy, s, state, side, *a, **k))
     return _brow0(d, cx, cy, s, state, side, *a, **k)
@@ -330,6 +371,11 @@ def nose_lump(d, cx, cy, s, seed='nose', fill=SKIN, kind='bulb', side=1):
     t = TURN[0]
     if not t:
         return _nose0(d, cx, cy, s, seed, fill, kind, side)
+    if abs(t) > 1.2:                                   # profile: the nose grows out of the face's front edge
+        sg = 1 if t > 0 else -1
+        ex = front_edge(cy, sg)
+        nx = (ex - sg * s * 0.15) if ex is not None else cx + t * _SHIFT['nose']
+        return _nose0(d, nx, cy, s * 1.1, seed, fill, 'hook' if kind == 'bulb' else kind, sg)
     return _nose0(d, cx + t * _SHIFT['nose'], cy, s, seed, fill, kind, 1 if t > 0 else -1)
 
 
@@ -338,7 +384,8 @@ def mouth(d, cx, cy, s, state='neutral', *a, **k):
     if not t:
         return _mouth0(d, cx, cy, s, state, *a, **k)
     cx = cx + t * _SHIFT['mouth']
-    return _squash(d, cx, cy, 1 - 0.14 * abs(t), lambda: _mouth0(d, cx, cy, s, state, *a, **k))
+    return _squash(d, cx, cy, 1 - 0.14 * min(abs(t), 1.0) - (0.25 if abs(t) > 1.2 else 0),
+                   lambda: _mouth0(d, cx, cy, s, state, *a, **k))
 
 
 def nasolabial(d, cx, cy, s, *a, **k):

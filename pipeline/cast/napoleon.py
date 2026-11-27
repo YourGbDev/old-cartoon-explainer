@@ -51,7 +51,7 @@ def draw_head(d, expr='neutral', hat=True, sd='nap'):
         d.fill(hairP, INK, sd + 'thf%d' % sg, 0.6)
         ticks(d, hairP, 55, 16, math.pi / 2 + sg * .3, sd + 'ths%d' % sg, 1.1, COBALT_L, op=.75, spread=.25)
     # head mass
-    P = head_outline(drop)
+    P = turn_outline(head_outline(drop), CX)
     Q = d.fill(P, SKIN, sd + 'head', 1.4)
     light_split(d, Q, SKIN_D, -1.35, 150, sd + 'hs')          # turning-plane shade band
     if hat:   # the bicorne brim throws a band of shade across the brow

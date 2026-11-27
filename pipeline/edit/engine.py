@@ -273,8 +273,9 @@ class Actor:
             x = fx + (x - fx) * u
             walking = walking or u < 1
         if walking and not walk_parts(self.C, 'body' if self.view != 'back' else 'body^b'):
-            y -= abs(math.sin((t - t0) * 9)) * 16            # no separable legs (long dress): waddle instead
-            rot += 0.045 * math.sin((t - t0) * 9)
+            st = (t - t0) * 2 * math.pi * 1.9                # long dress: a glide, the skirt sways with each step
+            y -= abs(math.sin(st)) * 7
+            rot += 0.022 * math.sin(st)
         elif walking:
             rot += 0.015 * math.sin((t - t0) * 2 * math.pi * 1.9)
         if self.scale_to:
@@ -286,6 +287,30 @@ class Actor:
         if self.shake:
             y -= abs(math.sin(t * 2 * math.pi * 2.2)) * 8 * self.shake
         return place_matrix(self.anchor, x, y, s, self.flip, rot)
+
+    def feet(self, layer, t, M, t0):
+        """long-dress walk: shoes peek out from under the hem in turn"""
+        if not self.walking(t, t0) or walk_parts(self.C, 'body') or 'body' not in self.C.parts:
+            return
+        img, ox, oy = self.C.image('body')
+        a = np.asarray(img.getchannel('A')) > 60
+        ys, xs = np.nonzero(a)
+        if not len(ys):
+            return
+        hem_y = (oy + ys.max()) / self.C.scale
+        row = xs[ys > ys.max() - 6]
+        cx = (ox + row.mean()) / self.C.scale
+        st = (t - t0) * 2 * math.pi * 1.9
+        k = math.sqrt(abs(np.linalg.det(M[:2, :2])))
+        dr = ImageDraw.Draw(layer)
+        for side, ph in ((-1, 0.0), (1, math.pi)):
+            fwd = max(0.0, math.sin(st + ph))                 # this foot is stepping forward
+            fx = cx + side * 55
+            fy = hem_y + 10 + 30 * fwd
+            q = M @ np.array([fx, fy, 1.0])
+            rx, ry = 56 * k, (22 + 8 * fwd) * k
+            dr.ellipse([q[0] - rx, q[1] - ry, q[0] + rx, q[1] + ry], fill=(34, 21, 15, 255), outline=(23, 11, 8, 255),
+                       width=max(2, int(4 * k)))
 
     def drops(self, layer, t, M, t0):
         """sweat drop sliding down the temple while in shock / fear / awe"""
@@ -333,7 +358,7 @@ def head_variant(C, base, turn, dart):
     if name not in C.parts and base in C.parts:
         import kit.face as KF
         src = C.parts[base]
-        tv = {'r': 0.9, 'l': -0.9}.get(turn, 0.0)
+        tv = {'r': 0.9, 'l': -0.9, 'pr': 1.6, 'pl': -1.6}.get(turn, 0.0)   # 'pr'/'pl' = profile
         lv = {'~l': -0.55, '~r': 0.55}.get(dart, 0.0)
 
         def fn(d, f=src.fn, tv=tv, lv=lv):
@@ -539,6 +564,7 @@ def render_shot_frame(shot, t):
     def draw_actors():
         for A, parts, M in posed:
             draw_character(act_layer, A.C, parts, M, lw=line_lw(M))
+            A.feet(act_layer, t, M, shot.t0)
             A.drops(act_layer, t, M, shot.t0)
             if A.extra:
                 A.extra(act_layer, t, M)

@@ -61,14 +61,74 @@ Run everything from `pipeline/`. Choose the shot module with the `SHOTS` env var
 
 | Tool | Use it like | Notes |
 |---|---|---|
-| Three-quarter head | `Actor(..., turn='l' \| 'r')` or `turns=[(t, 'r')]` | features slide toward the turn, far eye/brow narrow, nose leads, far ear hidden. Built from the same head drawing |
+| Three-quarter head / profile | `turn='l' \| 'r'` three-quarter, `turn='pl' \| 'pr'` profile, or `turns=[(t, 'r')]` | the head outline turns too (far side flattens, back of the head bulges, jaw swings); in profile the far eye and brow hide and the nose grows from the face's front edge. Props drawn in a head's `front()` (hats, glasses, moustaches) stay frontal, so check the profiles of characters that have them |
 | Back view | `Actor(..., view='back')` | head from behind (hair fills the face, hats kept) and body from behind (one coat colour, back seam). Built automatically for every character |
-| Walk cycle | automatic while `enter=` / `move=` runs; `walk=True` to walk in place | the body is split at the hips; legs swing, arms counter-swing, body bobs. Long dresses (no gap between the legs) fall back to a waddle |
+| Walk cycle | automatic while `enter=` / `move=` runs; `walk=True` to walk in place | the body is split at the hips; legs swing, arms counter-swing, body bobs. Long dresses (no real gap between the legs) glide: the skirt sways and the shoes step out from under the hem in turn |
 | Over the shoulder | a second `Actor(..., view='back', blur=6)` large and low in the foreground | near-camera actors are drawn last and out of focus |
 | Low / high angle | `Shot(..., angle=0.16)` (looking up, the subject looms) / `angle=-0.14` (looking down, small and alone) | a flat keystone tilt of the whole frame |
 | Perspective sets | `sets/perspective.py`: `toward`, `recede`, `depth_rows`, `quad_on_wall`; templates `room()` → `house_night`, `night_street` | one-point perspective: floorboards, road joints, walls, telegraph wires to the vanishing point |
 | Rim light | automatic per set (`edit/light.RIM`); `Shot(rim=False)` or `rim=((dx, dy), (r, g, b), width, opacity)` | a flat band on the lit side of every character, never a gradient |
 | Haze | automatic per set (`edit/light.HAZE`); `Shot(haze=False)` | far layers step toward the sky colour, one flat shift per layer |
+
+## World logic: every set must make sense
+
+A set is a real place, not a backdrop of shapes. The first true-crime templates broke this: a car drawn side-on on a
+road running straight away from us, one floating streetlight with no base, a mailbox standing in the road, houses as
+flat slabs with no doors or roofs, a moonlight patch that did not line up with the window. The cause was drawing
+each object separately by eye. The rules:
+
+1. **Plan the place as a map first.** Lay out the road, kerbs, pavements, gardens, houses, driveways, lamps and parked
+   cars from above, plus the camera position and every light source. Then draw the camera view from that plan.
+2. **One shared ground** (`kit/ground.py`). Place every object in real METRES (x right, y up, z depth) and draw it
+   through one `Camera`; stand actors on the same ground with `cam.actor(x, z)`, which returns (x, y, s) for `Actor`.
+   Scale, spacing and orientation then come out right by construction. Primitives: `face`, `box`, `ground`,
+   `ground_ellipse`, `disc`, `line3`, `contact`. Register every object with `Scene.add(kind, box, draw, support=...,
+   heading=..., source=...)` so the checks can read the layout. Put everything an actor can touch on ONE layer whose
+   depth equals the shot's `cam_depth`, or feet will skate when the camera moves.
+3. **Grounded:** every object touches the ground or declares what holds it (`support='wall'` on a registered wall
+   plane, `support='on:table'`) and gets a contact shadow. Poles have bases; furniture stands on legs.
+4. **Real scale:** measure against a 1.75 m person. Door about 2.1 m, window sill about 0.9 m, car 4.5 m long and
+   1.45 m high, streetlamp 5-7 m, mailbox 1.1 m, sofa seat 0.45 m, house eaves 5-6 m.
+5. **Faces the right way:** vehicles run along the road (on a road going away from the camera you see their back or
+   front, never their side); furniture faces into the room; a sofa backs onto a wall.
+6. **Placed where it belongs:** lamps and mailboxes on the pavement, a mailbox at the end of a driveway, cars at the
+   kerb, a bedside lamp on a table, the TV facing the sofa.
+7. **Repeated things recede:** lamps, telegraph poles, trees and fence posts at even spacing, shrinking toward the
+   vanishing point.
+8. **Buildings read as buildings:** doors with steps, windows on real floors, roofs with overhang, gaps and driveways
+   between houses, varied heights, fences and front gardens. No flat slabs.
+9. **Every light has a visible source:** a lamp throws a pool beneath it; a window's patch on the floor follows the
+   direction from the moon or sun through that window; lit windows mean someone is home.
+10. **Era and place are facts too:** a 1999 case gets 1999 cars, TVs, phones and clothes. Verify them like the story.
+
+**Make-sense check:** `ground.check(scene)` flags floating objects, wrong scale, vehicles not aligned with the road or
+off it, lamps and mailboxes off the pavement, a mailbox not at a driveway, unevenly spaced lamps or poles, light
+patches with no source, and houses with no door. `ground.sense_sheet(scene, set_img, path)` saves the set with 1.75 m
+person rulers at several depths, a top-down map with the camera's view cone, and the problem list. Open it for every
+new set.
+
+**Status:** the module and its rules are written, and the checks are unit-tested (they catch a side-on car and a
+floating lamp). The street and house templates in `sets/perspective.py` were drawn BEFORE this system and still break
+these rules. Rebuild them on `kit/ground.py` before using them, and wire the sense sheet into `qa.py` for ground sets.
+
+## Casting step (new characters every episode)
+
+The brief requires a new cast for every story; reusing one makes a channel look mass-produced.
+1. Before drawing, write a casting table for the user's approval. For each person: who they are, their build (one
+   huge, one thin, one short across the cast), the silhouette idea, the one feature you would recognise from across a
+   room, era-correct clothes, and for real people a non-likeness note (invented look; respectful design for victims).
+2. Build them with the archetype builder (`templates/cast_template.py`) or with bespoke heads for leads.
+3. Keep a cast registry (planned: `casts.json`). Record each approved character's spec per episode (build, hair, hair
+   colour, hat, face, glasses, nose, top, colours), and reject a new character that matches an old one on most fields.
+   Never import a character module from another episode; only the kit carries over.
+
+## Building a new cast
+
+`templates/cast_template.py` assembles characters from an archetype spec: build ('huge' | 'average' | 'thin' |
+'short'), hair ('short' | 'long' | 'bald' | 'bun' | 'mullet' | 'curly'), hat (None | 'cap' | 'fedora' | 'beanie' |
+'police'), face ('beard' | 'moustache' | 'stubble' | 'clean'), glasses, nose ('bulb' | 'long' | 'hook'), age 0-2,
+gold teeth, top ('plaid' | 'knit' | 'plain' | 'suit' | 'uniform'), colours and hairy arms. Each character gets 8
+expressions, 7 arm poses (including hand-to-mouth), and back, three-quarter, profile and walk views automatically.
 
 ## True crime and real cases
 
