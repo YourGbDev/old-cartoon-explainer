@@ -63,3 +63,33 @@ def _paper(d, W=1080, H=1920):
 
 def paper():
     return _cached('paper', 1080, 1920, _paper, 1.0)
+
+
+def _island_fg(d):
+    """St Helena at night: a dark headland in front, Longwood House on the far cliff with one lit window"""
+    near = [(0, 1500), (180, 1380), (420, 1420), (640, 1560), (760, 1720), (700, 2400), (0, 2400)]
+    d.shape(near, mix(COBALT_D, INK, .55), 'isnear', 4.4, jit=3)
+    ticks(d, near, 160, 22, 1.3, 'isnt', 2.4, mix(COBALT, INK, .2), op=.7, spread=.4)
+    # Longwood: long low house on the cliff top
+    hx, hy = 960, 950
+    d.shape([(hx, hy), (hx + 170, hy), (hx + 170, hy - 46), (hx, hy - 46)], mix(COBALT_D, INK, .35), 'lw', 3, jit=.5)
+    d.shape([(hx - 10, hy - 46), (hx + 180, hy - 46), (hx + 150, hy - 76), (hx + 20, hy - 76)], mix(COBALT_D, INK, .6), 'lwr', 3, jit=.5)
+    for k, x in enumerate((hx + 30, hx + 80, hx + 130)):
+        lit = k == 1
+        d.fill([(x, hy - 34), (x + 18, hy - 34), (x + 18, hy - 14), (x, hy - 14)], '#ffd98a' if lit else mix(COBALT_D, INK, .2), 'lww%d' % k, .2)
+    for k, op in ((3.2, .10), (2.0, .16)):
+        d.path(path_d(ellipse_pts(hx + 89, hy - 24, 14 * k, 12 * k, 20)), '#ffd98a', op)
+
+
+def island():
+    """bedroom night sky/sea/cliffs + the foreground headland and Longwood, as one 2000x3000 world image"""
+    fp = os.path.join(CACHE, 'prop_island.png')
+    if os.path.exists(fp):
+        im = Image.open(fp); im.load(); return im
+    from sets.loader import SetLayers
+    sky = SetLayers('bedroom').img['sky'].copy()
+    d = Doc(1600, 2400)
+    _island_fg(d)
+    sky.alpha_composite(raster(d, 1.25))
+    sky.save(fp)
+    return sky

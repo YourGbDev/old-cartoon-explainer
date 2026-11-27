@@ -178,3 +178,7 @@ def captions():
 
 
 DURATION = 84.2
+
+NAME = 'napoleon'
+TITLE = 'How_Napoleon_Lost_to_a_Cartoonist'
+VO_START = 0.0

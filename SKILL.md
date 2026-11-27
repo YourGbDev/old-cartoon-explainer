@@ -1,56 +1,58 @@
 ---
 name: old-cartoon-explainer
-description: Make short vertical (9:16) narrated history and "what if" explainer videos in a hand-inked, old-TV-cartoon style. It covers flat salmon-pink caricatures with crowded features, teeth drawn one by one, stubble and grain textures, hard cel shadows and big thrown cast shadows, a warm film finish, and bold yellow captions. The pipeline is pure Python: every line is a filled ink polygon, characters are cut-out rigs, sets are parallax layers, and the edit is cut to word-level voiceover timings. Use it whenever someone asks for an animated story, history short, explainer, Reel/TikTok/Short cartoon, a "what if" video, or more videos "in this art style", even if they don't name the style.
+description: Make short vertical (9:16) narrated story, history and "what if" videos that look like an old hand-inked cartoon cel, drawn fully in code. That means flat salmon-pink caricatures with crowded features, teeth drawn one by one, tick-and-dot textures, two-tone hard light, a warm film finish, fast whip-cut editing, sound effects and bold yellow captions. Use it whenever someone asks for an animated story, history short, explainer, Reel/TikTok/Short cartoon, a "what if" video, or more videos "in this art style" or "like the Napoleon one", even if they don't name the style.
 ---
 
 # Old-cartoon explainer
 
-This skill builds a 60–90 second vertical cartoon in one specific look, from story to finished MP4. Everything is drawn in code, so a character redraws identically on every frame. It uses no image models, no stock art and no SVG strokes.
+`references/brief.md` is the **spec**: the original brief from the creator of the reference style, kept verbatim. Read it first, every time. This file says how `pipeline/` implements the brief, and what testing taught us. If they disagree, the brief wins (unless the user says otherwise).
 
-The full pipeline is in `pipeline/`. *How Napoleon Lost to a Cartoonist* is the worked example episode: its cast, sets and shot list are the reference for every API. Read `references/style-bible.md` before drawing anything, and `references/pipeline.md` before writing shots.
+The worked example is *How Napoleon Lost to a Cartoonist*: `pipeline/cast`, `pipeline/sets`, `pipeline/edit/shots.py` (the full 84 s episode, made before the structure rules were followed) and `pipeline/edit/shots_test.py` (a 15 s cut that **does** follow them; copy its patterns). Read `references/style-bible.md` before drawing and `references/pipeline.md` before writing shots.
 
-## 1. Intake (ask before drawing)
+## Workflow (the brief's `<start>`, with checks)
 
-Ask for all of this in one message:
-1. **Story:** a true event, a legend, a "what if", or just a topic. For a topic or a bare "what if", pitch 5 one-line ideas and let them pick.
-2. **Length:** 60–90 s by default, or a 10 s test scene.
-3. **Voice:** they upload their own voiceover, you write a script for them to record (e.g. in ElevenLabs), or captions only with no VO.
-4. **Extras:** sound effects, music, and a **style reference** (a screen recording or video of the look they want).
+1. **Inputs:** story (or pitch 5 ideas), length, voice, SFX pack, reference frames. Ask in one message.
+2. **Script and 3 titles.** Write to the brief's structure, fact-check, and list anything unconfirmed. **Wait for a yes.**
+3. **Reference study** (if given): full size plus pixel zooms, and a contact sheet of the *whole* video. Judge cinematography, light and crowds, not just faces. Close-ups alone made us overestimate closeness (55% on faces, 35–40% on whole shots).
+4. **Kit, cast and sets.** Every story gets a **new cast and new sets** (brief gotcha). Reuse the kit, never the characters.
+5. **Design sheet** (`sheets/design_sheet.py`) plus a close-up next to the reference (`sheets/closeup.py`) with an honest percentage and the top gaps. **Wait for a yes.**
+6. **VO timings:** `edit/transcribe.py`, then fix misheard names in `FIXES`.
+7. **Shot list:** one shot per clause, each with a subject, expression, action and camera move. Then run `python edit/render.py check` until it prints OK, and `python edit/render.py preview` for the contact sheet. Look at every frame, fix, and re-check. **Show the contact sheet and wait for a yes.**
+8. **Test cut first:** render about 15 s (`SHOTS=shots_test`), look at pulled frames *at the whips* and at the reactions, then render the full video. A 15 s render takes about 5 min on 8 cores; 85 s takes about 25 min.
+9. **Report** what came out weaker than planned, honestly.
 
-Write scripts to about 3.5 words per second, with a cold-open first line (the hook) and a twist two-thirds of the way in. Offer 3 title options. A recorded voiceover usually runs 20–30% longer than the word count suggests, so always cut to the real audio, never to the script.
+Run everything from `pipeline/`. Choose the shot module with the `SHOTS` env var. **Stale caches are the #1 cause of "my fix didn't show"**: delete `cache/<key>_*` after editing a character, `cache/set_<name>_*` after editing a set, and `cache/prop_*` after editing a prop.
 
-## 2. Study the reference (if given)
+## How the pipeline meets the brief's structure
 
-Crop the video out of the screen recording (`ffmpeg cropdetect`), pull one frame every 4 s, and zoom to pixel level on mouths, hair and textures. List what makes the look: line colour and weight, how shadows are shaped, texture density, caption style. Save one frame as `pipeline/ref/frame.png`. Keep the user's reference out of the repo.
-
-## 3. Build in this order, checking pictures at each step
-
-| Step | Files | Check |
+| Brief rule | Implementation | Use it like |
 |---|---|---|
-| Kit: ink, palette, face, hands, finish | `kit/*.py` | `sheets/hand_test.py`, a kit sheet |
-| Cast: one silhouette idea per character, 6–8 heads each | `cast/*.py` (copy `napoleon.py` / `others.py` patterns; `kit/headgen.py` for quick extras) | design sheet |
-| Sets: 4 depth layers, thrown shadows | `sets/sets.py` | `sets_all` strip at video size |
-| Design sheet | `sheets/design_sheet.py` | **show the user and get a yes** |
-| Close-up against the reference | `sheets/closeup.py` (`REF_FRAME=...`) | be honest: "about N% close" plus the top 3 gaps |
-| Transcribe the VO | `edit/transcribe.py` | fix misheard names in `FIXES` |
-| Shot list | `edit/shots.py` | `python edit/render.py preview` (one frame per shot) |
-| Stills of the risky moments | `python edit/frames.py out/x.png 11.4 11.9 ...` | look at every one |
-| Full render | `python edit/render.py full 7` | ~1.3 s per frame per core; pull 6–8 frames from the MP4 and look |
+| 30 fps, 1080×1920 | `engine.FPS = 30` | — |
+| No hard cuts; zoom- or blur-whip of 4–6 frames | `render.frame_at`: 3 frames each side of every cut. Same set uses a zoom-whip, a new location a blur-whip | `Shot(whip='zoom' \| 'blur')` to override |
+| Picture changes ~every 2.3 s; cycle close / wide / insert / reaction; no repeated framing; reactions in ≥25% of shots | `render.py check` measures all of this | `Shot(kind='close' \| 'wide' \| 'insert' \| 'reaction' \| 'medium')` |
+| Camera never still | default `handheld=0.35` drift, plus `cam0 → cam1` moves and `punch=(t, k)` punch-ins on reveal words | — |
+| Every noun gets a visual | prop inserts: `edit/props.py` (crown, paper, island), `extra=` drawers (the tape) | one insert shot per key noun |
+| Poses snap and overshoot on a spring | `engine.spring`, applied on every head or arm change | automatic |
+| Shock recoils, anger leans in, smug chin-up chuckle, grief head-down | `engine.recoil` plus per-mood offsets in `Actor.parts` | automatic, from the head name |
+| Faces change every 0.3–0.8 s | `beats(t0, t1, ['smug','joy','smug'], every=.55)` | use `beats` for every actor who is on screen more than 1.5 s |
+| Life in the background | `edit/life.py`: `motes`, `birds`, `smoke`, `embers`, `sea`, `flicker`, `flags` | `Shot(life=[...])`; every shot needs at least one |
+| Behind a close-up, set out of focus | automatic blur when `vw` < 1150 (4 px) or < 900 (7 px), stronger on `fg` | `Shot(blur=0)` to turn it off |
+| Ink 3–5 px at 1080 wide | `engine.line_lw` picks the part's raster line weight from the camera zoom | automatic |
+| Captions arrive dim for 3 frames | `engine.draw_caption` | automatic |
+| SFX: one per event, peak on the impact frame, ~8 per 10 s, under the voice | `edit/sfx.py` makes whoosh, hit, boom, sting, chime, snap, pop, rise and crowd in code; a whoosh on every whip is automatic | `events()` in the shot module; a user's pack via `SFX_PACK = {'whoosh': 'path.wav', ...}` |
 
-Run every script from `pipeline/` (for example `cd pipeline && python edit/render.py preview`). The caches live in `pipeline/cache/`. **Delete a character's cached PNGs after editing its drawing code** (`cache/<key>_*`), and `cache/set_<name>_*` after editing a set. Otherwise you'll be looking at the old art.
+## Rules learned the hard way
 
-## 4. Rules that matter most (each one learned the hard way)
+- **Follow the structure rules, not just the art rules.** The first Napoleon cut nailed the drawing but ignored the structure (hard cuts, 3.4 s shots, faces held for seconds, no inserts, no sound) and felt staged. The 15 s test, built to the brief, feels alive with the same art.
+- **No glossy highlights on skin.** Use flat blush patches, noses a tone warmer, and a flat shade on the side away from the light. In warm light skin shade is orange-red; in cool or night scenes, tint the actors (`tint=`) rather than mixing magenta into the skin.
+- **Texture must survive the downscale.** The sets are 2000×3000 world px seen at 1080 wide, so grain strokes need to be 2.4–2.8 units wide.
+- **At least one big thrown shadow per set,** plus the character's silhouette on the wall (`shadow=WALL`).
+- **Hands:** draw the fingers first, lay the palm fill over their roots, and ink only the palm's outer sides. Use one soft crease per finger, small pale nails, and a fist that is a knuckle ridge. **Right hands are mirrored:** a raised right hand needs `angle + π`, or it hangs upside down.
+- **Props held or placed** (cuffs, crowns, tapes) go along the real limb path or just below the hands. Check them in a still: a tape at hand height crossed the doctor's mouth.
+- **Pose for the line being read.** A raised fist beside the head reads as scratching it, so use a point.
+- **Tight close-ups hide acting:** pull wider when the body does something.
+- **Don't re-render the whole video to check a fix.** Use `check`, `preview` and `edit/frames.py`, then a 15 s test, and only then the full render.
 
-- **No glossy highlights on skin.** Flat red blush patches on the cheeks, noses a tone warmer than the face, and a flat shadow on the side away from the light.
-- **Shadows are warm on skin** (orange-red, `#d6604f`), **and cobalt-violet everywhere else.** Add at least one **big thrown shadow** per set (from an off-screen pillar, wardrobe or window bars) plus characters' silhouettes on the wall behind them. Flat pools under objects alone look weak.
-- **Texture must survive the downscale.** The sets render at 2000×3000 and are seen at 1080 wide, so grain strokes need to be 2.4–2.8 units wide. Anything at 1.4 disappears.
-- **Never blur the background.** The reference keeps backgrounds crisp; depth comes from parallax, not depth of field.
-- **Hands:** draw the fingers first, lay the palm fill over their roots, and ink only the palm's outer sides. Use one soft crease per finger, small pale nails, and a fist that is a knuckle ridge with splits. Tick marks on every joint make hands look like stacked boxes.
-- **Placed props and parts** (cuffs, crowns, hats on heads) go **along the actual path** (sample the limb's centreline) and need checking in a still. Offsets guessed by eye land on the forehead.
-- **Pose for the line being read:** a raised fist beside the head reads as scratching, so use a point. A raised hand should never cover the face.
-- **Captions:** 1–3 words, bold rounded font, yellow `#ffe21a` with a thick dark-brown stroke, a small pop on entry, placed lower-middle. Big callouts ("5' 2\"") for numbers the narrator says.
-- **Don't re-render the video to check a fix.** Use `preview` and `frames.py`, and only render the full video once the stills look right, or when the user asks for it.
+## Delivering
 
-## 5. Delivering
-
-Render the master (CRF 16, large because of the grain) plus an `_upload.mp4` copy (CRF 22, about 160 MB for 84 s). Report: the shot count, what you checked (the frames you actually looked at), and what's missing (SFX/music not supplied, no lip sync, hard cuts only). Tell them which file to edit (`edit/shots.py`) to change timing, framing or expressions.
+The master (CRF 17) plus an `_upload.mp4` (CRF 22, about 28 MB per 15 s). Report: shot count, the `check` numbers, which frames you looked at, and what's weaker than planned (for example: no lip sync, synthesised SFX instead of a pack, smoke hidden behind an actor). Tell them `edit/shots*.py` is where timing, framing and expressions live.

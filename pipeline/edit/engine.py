@@ -8,7 +8,7 @@ from kit.finish import old_cartoon
 from sets.loader import SetLayers
 
 OW, OH = 1080, 1920
-FPS = 24
+FPS = 30
 WORLD_W, WORLD_H = 2000, 3000          # set layer pixel space
 C0 = np.array([WORLD_W / 2, WORLD_H / 2])
 _sets = {}
@@ -46,6 +46,38 @@ def blink_on(t, seed):
     return ph < 0.12
 
 
+def spring(dt, k=9.0, w=26.0):
+    """damped overshoot after a snap; 0 before the change"""
+    if dt < 0 or dt > 0.9:
+        return 0.0
+    return math.exp(-dt * k) * math.sin(dt * w)
+
+
+def recoil(dt):
+    """fast kick then slow settle (head back on shock, forward on anger)"""
+    if dt < 0:
+        return 0.0
+    return (1 - math.exp(-dt * 30)) * (0.35 + 0.65 * math.exp(-dt * 3))
+
+
+def beats(t0, t1, seq, every=0.55, jitter=0.25, seed=0):
+    """brief: faces change every 0.3-0.8 s. Cycle seq from t0 to t1 with uneven spacing."""
+    out, t, i = [], t0, 0
+    r = np.random.default_rng(seed)
+    while t < t1:
+        out.append((t, seq[i % len(seq)]))
+        t += every * (1 + r.uniform(-jitter, jitter)); i += 1
+    return out
+
+
+def line_lw(M, target=4.0, outline=4.6):
+    """brief: ink stays 3-5 px at 1080 wide at any zoom -> raster line multiplier, quantised for caching"""
+    s_eff = math.sqrt(abs(np.linalg.det(M[:2, :2])))
+    want = target / (outline * max(s_eff, 1e-3))
+    steps = (0.5, 0.62, 0.78, 1.0, 1.25, 1.55)
+    return min(steps, key=lambda v: abs(math.log(v / want)))
+
+
 def pick(sched, t, default):
     """sched: list of (t_start, value) sorted"""
     v = default
@@ -66,8 +98,16 @@ class Actor:
         self.seed, self.extra, self.scale_to = seed, extra, scale_to
         self.anchor = anchor or ((550, 1850) if C.key == 'gren' else (450, 1440))
 
+    def _last_change(self, sched, t):
+        tc = None
+        for ts, _ in sched:
+            if ts <= t:
+                tc = ts
+        return tc
+
     def parts(self, t):
         hname = pick(self.heads, t, self.head)
+        raw_head = hname
         if self.blink and hname not in ('dead', 'blink', 'joy', 'laugh', 'tantrum') and blink_on(t, self.seed):
             hname = 'blink'
         pre = 'head_' if (self.hat or 'headnh_neutral' not in self.C.parts) else 'headnh_'
@@ -80,17 +120,42 @@ class Actor:
         names = [n for n in names if n in self.C.parts]
         names.sort(key=lambda n: self.C.parts[n].z)
         ph = t * 2 * math.pi
+        # brief: pose changes snap in one frame and overshoot on a spring
+        th = self._last_change(self.heads, t)
+        ta = self._last_change(self.armsched, t)
+        sh = spring(t - th) if th is not None else 0.0
+        sa = spring(t - ta) if ta is not None else 0.0
+        rc = recoil(t - th) if th is not None else 0.0
+        mood = raw_head
         out = []
         for n in names:
             p = {}
             if n == 'body':
-                p['sy'] = 1 + 0.008 * self.bob * math.sin(ph * 0.35 + self.seed)
-                p['sx'] = 1 - 0.004 * self.bob * math.sin(ph * 0.35 + self.seed)
+                p['sy'] = 1 + 0.008 * self.bob * math.sin(ph * 0.35 + self.seed) + 0.02 * sh
+                p['sx'] = 1 - 0.004 * self.bob * math.sin(ph * 0.35 + self.seed) - 0.012 * sh
+                if mood in ('shock', 'fear', 'awe'):        # body recoils back
+                    p['ang'] = -0.05 * rc
+                elif mood in ('anger', 'tantrum'):           # chest heaving
+                    p['sy'] += 0.012 * math.sin(ph * 1.6)
             if n.startswith('head'):
-                p['ang'] = 0.025 * self.sway * math.sin(ph * 0.21 + self.seed) + self.shake * 0.06 * math.sin(ph * 4.5)
+                p['ang'] = (0.025 * self.sway * math.sin(ph * 0.21 + self.seed)
+                            + self.shake * 0.06 * math.sin(ph * 4.5) + 0.05 * sh)
                 p['dy'] = -6 * self.bob * math.sin(ph * 0.35 + self.seed) - abs(self.shake * 10 * math.sin(ph * 4.5))
+                p['sy'] = 1 + 0.07 * sh
+                p['sx'] = 1 - 0.045 * sh
+                if mood in ('shock', 'fear', 'awe'):        # head snaps back
+                    p['dy'] -= 34 * rc
+                elif mood in ('anger', 'tantrum'):           # head drives forward/down
+                    p['dy'] += 14 * rc
+                elif mood == 'smug':                         # chin up, cocked, silent chuckle
+                    p['ang'] += -0.06
+                    chuckle = math.sin(ph * 0.4 + self.seed) > 0.3
+                    p['dy'] -= 4 + 3 * max(0.0, math.sin(ph * 2.6)) * chuckle
+                elif mood in ('grief', 'sad'):               # head down, slow
+                    p['dy'] += 10
+                    p['ang'] += 0.04
             if n.startswith('arm'):
-                p['ang'] = 0.02 * self.bob * math.sin(ph * 0.3 + self.seed + len(n))
+                p['ang'] = 0.02 * self.bob * math.sin(ph * 0.3 + self.seed + len(n)) + 0.16 * sa
             out.append((n, p))
         return out
 
@@ -120,10 +185,15 @@ class Actor:
 
 class Shot:
     def __init__(self, t0, t1, set_name=None, cam0=(1000, 1500, 1500), cam1=None, actors=(), tint=None,
-                 under=None, over=None, bg=None, handheld=0.0, punch=None, cam_depth=0.88):
+                 under=None, over=None, bg=None, handheld=0.35, punch=None, cam_depth=0.88, kind='medium',
+                 life=None, blur=None, whip=None):
         self.t0, self.t1, self.set, self.cam0, self.cam1 = t0, t1, set_name, cam0, cam1 or cam0
         self.actors, self.tint, self.under, self.over, self.bg = list(actors), tint, under, over, bg
         self.handheld, self.punch, self.cam_depth = handheld, punch, cam_depth
+        self.kind = kind          # close / medium / wide / insert / reaction  (shot-rhythm check)
+        self.life = life or []    # background life: fn(frame, t, M) drawn behind the actors
+        self.blur = blur          # px blur on the set behind the action; None = automatic for close-ups
+        self.whip = whip          # transition INTO this shot: 'blur' or 'zoom' (None = auto)
 
     def cam(self, t):
         u = ease((t - self.t0) / max(self.t1 - self.t0, 1e-3))
@@ -171,14 +241,19 @@ def render_shot_frame(shot, t):
 
     def draw_actors():
         for A, parts, M in posed:
-            draw_character(act_layer, A.C, parts, M)
+            draw_character(act_layer, A.C, parts, M, lw=line_lw(M))
             if A.extra:
                 A.extra(act_layer, t, M)
 
+    # brief: behind a close-up, throw the set out of focus
+    blur = shot.blur
+    if blur is None:
+        vw = cam[2]
+        blur = 0 if vw >= 1150 else (4 if vw >= 900 else 7)
     for k in layers:
         if k == 'fg':
             break
-        img = L.img[k]
+        img = L.blurred(k, blur) if blur else L.img[k]
         M = cam_matrix(cam, L.depth[k]) @ S(1)
         paste(frame, img, M)
         if k in ('back', 'frame') and (k == 'frame' or 'frame' not in layers):
@@ -191,6 +266,8 @@ def render_shot_frame(shot, t):
             if A.shadow:
                 feet = M2 @ np.array([A.anchor[0], A.anchor[1], 1.0])
                 silhouette(frame, A, parts, M2, A.shadow, feet[1])
+    for fn in shot.life:
+        fn(frame, t, mid_M)
     if shot.under:
         shot.under(frame, t, mid_M)
     draw_actors()
@@ -200,7 +277,8 @@ def render_shot_frame(shot, t):
         act_layer = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
     frame.alpha_composite(act_layer)
     if 'fg' in layers:
-        paste(frame, L.img['fg'], cam_matrix(cam, L.depth['fg']))
+        fg = L.blurred('fg', int(blur * 1.6)) if blur else L.img['fg']
+        paste(frame, fg, cam_matrix(cam, L.depth['fg']))
     if shot.over:
         shot.over(frame, t, mid_M)
     return frame
@@ -240,11 +318,12 @@ def caption_chunks(words, fixes):
 
 
 def draw_caption(im, text, age, y=1450):
+    """brief: each chunk arrives dim for 3 frames, then goes full"""
     d = ImageDraw.Draw(im)
-    pop = 1 + 0.18 * math.exp(-age * 22)
-    f = font(int(94 * pop))
-    d.text((OW / 2, y), text, font=f, fill=(255, 226, 26), anchor='mm', stroke_width=int(9 * pop),
-           stroke_fill=(38, 14, 8))
+    dim = age < 3 / FPS
+    fill = (128, 113, 13) if dim else (255, 226, 26)
+    stroke = (19, 7, 4) if dim else (38, 14, 8)
+    d.text((OW / 2, y), text, font=font(94), fill=fill, anchor='mm', stroke_width=9, stroke_fill=stroke)
 
 
 def draw_callout(im, text, age, y=520, size=210, color=(255, 226, 26)):

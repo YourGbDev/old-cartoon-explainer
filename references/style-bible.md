@@ -61,6 +61,14 @@ Shadows of any colour come from `shade(c)` (the colour pushed toward violet `#4a
 6. Light vignette.
 7. Fine brightness-only grain, re-seeded every frame.
 
+## Focus
+
+Backgrounds stay crisp in medium and wide shots. **Behind a close-up the set goes out of focus** (brief): the engine blurs the set layers automatically when the camera is tight, and blurs the foreground layer harder.
+
+## Line weight on screen
+
+Ink stays **3�5 px at 1080 wide at any zoom.** Parts are rasterised at a line multiplier chosen from the camera scale (`engine.line_lw`), so close-ups don't get fat sticker outlines and wide shots don't go hairline.
+
 ## Captions
 
-Arial Rounded MT Bold (`ARLRDBD.TTF`) at 94 px, yellow `#ffe21a`, stroke 9 px `#260e08`, centred at y=1450 of 1920, 1–3 words per chunk, broken at punctuation, with an 18% pop that settles in about 0.1 s. Callouts for spoken numbers are 120–210 px at y≈500.
+Arial Rounded MT Bold (`ARLRDBD.TTF`) at 94 px, yellow `#ffe21a`, stroke 9 px `#260e08`, centred at y=1450 of 1920, 1–3 words per chunk, broken at punctuation, arriving **dim for 3 frames, then full** (brief). No size pop. Callouts for spoken numbers are 120–210 px at y≈500.
