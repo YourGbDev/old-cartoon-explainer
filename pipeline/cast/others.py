@@ -248,13 +248,13 @@ def doctor_body(d, sd='doc'):
 DOC_ARMS = {
     'r_down':  ((CX - 175, 1020), (CX - 215, 1120), (CX - 210, 1220), 'relaxed', None),
     'l_down':  ((CX + 175, 1020), (CX + 215, 1120), (CX + 210, 1220), 'relaxed', None),
-    'r_tape':  ((CX - 175, 1020), (CX - 290, 1060), (CX - 380, 990), 'hold', -0.6),
-    'l_tape':  ((CX + 175, 1020), (CX + 290, 1060), (CX + 380, 990), 'hold', -2.5),
+    'r_tape':  ((CX - 175, 1020), (CX - 290, 1060), (CX - 380, 990), 'hold', -2.85),
+    'l_tape':  ((CX + 175, 1020), (CX + 290, 1060), (CX + 380, 990), 'hold', -0.3),
     'r_write': ((CX - 175, 1020), (CX - 230, 1140), (CX - 80, 1150), 'hold', 0.1),
     'l_book':  ((CX + 175, 1020), (CX + 220, 1140), (CX + 80, 1120), 'open', 3.3),
     'r_up':    ((CX - 175, 1020), (CX - 260, 960), (CX - 270, 830), 'point', -1.5),
-    'r_stretch': ((CX - 175, 1020), (CX - 300, 1100), (CX - 395, 1120), 'hold', -0.6),   # tape held out at chest height
-    'l_stretch': ((CX + 175, 1020), (CX + 300, 1100), (CX + 395, 1120), 'hold', -2.5),
+    'r_stretch': ((CX - 175, 1020), (CX - 300, 1100), (CX - 395, 1120), 'hold', -2.85),   # tape held out at chest height
+    'l_stretch': ((CX + 175, 1020), (CX + 300, 1100), (CX + 395, 1120), 'hold', -0.3),
 }
 
 

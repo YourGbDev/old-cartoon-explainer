@@ -102,7 +102,7 @@ def build():
              actors=[Actor(nap, 1000, 2620, 0.95, head='smug', hat=False, arms=('arm_l_hip', 'arm_r_crown'),
                            shadow=WALL, seed=1, heads=[(11.85, 'joy')],
                            armsched=[(11.95, ('arm_l_hip', 'arm_r_waist'))],
-                           extra=crown_extra(11.25, 11.85, (250, 95), (450, 190)))],
+                           extra=crown_extra(11.25, 11.85, (226, 62), (450, 190)))],
              life=[hall_motes]),
         # 7 REACTION "All he wanted was to look like a giant." - low angle, he swells and throws a fist up on
         #   "giant"; the marshal in the foreground gapes up, shock on "giant"

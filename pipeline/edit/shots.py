@@ -79,7 +79,7 @@ def build():
         # 5 He crowned himself
         Shot(11.0, 12.6, 'hall', (1000, 1600, 1150), (1000, 1580, 1000),
              [Actor(nap, 1000, 2620, 0.95, head='smug', hat=False, arms=('arm_l_hip', 'arm_r_crown'), shadow=WALL, seed=1,
-                    heads=[(11.75, 'joy')], armsched=[(11.95, ('arm_l_hip', 'arm_r_waist'))], extra=crown_extra(11.25, 11.85, (250, 95), (450, 190)))]),
+                    heads=[(11.75, 'joy')], armsched=[(11.95, ('arm_l_hip', 'arm_r_waist'))], extra=crown_extra(11.25, 11.85, (226, 62), (450, 190)))]),
         # 6 All he wanted was to look like a giant
         Shot(12.6, 15.45, 'hall', (1000, 2500, 1350), (1000, 1650, 1600),
              [Actor(nap, 1000, 2700, 0.85, head='smug', arms=('arm_l_hip', 'arm_r_waist'), shadow=WALL, seed=4,

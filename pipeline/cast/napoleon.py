@@ -201,8 +201,10 @@ def arm(d, joints, sd, side=1, hand_pose='relaxed', hand_ang=None, lit=True, rin
     if hand_pose:
         ha = a if hand_ang is None else hand_ang
         fl = (side < 0) if flip is None else flip
-        hand(d, wx - math.cos(ha) * 4, wy - math.sin(ha) * 4, hand_scale, ha, hand_pose, lit, flip=fl, ring=ring,
-             seed=sd + 'hand', lw=4.0)
+        # a mirrored (right) hand points back along -x, so turn it half a turn to keep the fingers going
+        # out from the wrist in the direction `ha`; the mirror then only swaps which side the thumb is on
+        hand(d, wx - math.cos(ha) * 4, wy - math.sin(ha) * 4, hand_scale, ha + (math.pi if fl else 0.0), hand_pose, lit,
+             flip=fl, ring=ring, seed=sd + 'hand', lw=4.0)
 
 
 # arm poses: (shoulder, elbow, wrist, hand pose, hand angle)
@@ -212,7 +214,7 @@ ARMS = {
     'r_fist':   ((CX - 190, 650), (CX - 330, 560), (CX - 300, 390), 'fist', -1.6),
     'r_point':  ((CX - 190, 650), (CX - 360, 640), (CX - 520, 560), 'point', None),
     'r_up':     ((CX - 190, 650), (CX - 250, 470), (CX - 150, 300), 'hold', -1.2),
-    'r_crown':  ((CX - 190, 650), (CX - 330, 470), (CX - 230, 175), 'hold', 1.75),      # holds a crown above his head (right hands are mirrored: angle + pi)
+    'r_crown':  ((CX - 190, 650), (CX - 330, 470), (CX - 230, 175), 'hold', -1.35),     # holds a crown above his head
     'l_down':   ((CX + 190, 650), (CX + 225, 830), (CX + 205, 990), 'relaxed', None),
     'l_fist':   ((CX + 190, 650), (CX + 330, 560), (CX + 300, 390), 'fist', -1.6),
     'l_up':     ((CX + 190, 650), (CX + 250, 470), (CX + 150, 300), 'hold', -1.9),

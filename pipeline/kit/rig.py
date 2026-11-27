@@ -5,6 +5,7 @@ from PIL import Image
 from .ink import Doc, raster, catmull, _normals, path_d, rng, INK, SKIN, SKIN_D, light_split, mix
 
 CACHE = os.path.join(os.path.dirname(__file__), '..', 'cache')
+PAD = 320     # character-space padding around every part canvas
 os.makedirs(CACHE, exist_ok=True)
 
 
@@ -59,12 +60,18 @@ class Character:
             im = Image.open(fp); im.load()
             ox, oy = map(int, open(meta).read().split())
         else:
-            d = Doc(self.W, self.H, lw)
+            # brief: each part sits on a canvas padded left and right (and top), so reaching arms and
+            # raised props are never clipped at the character's nominal edge
+            P = PAD
+            d = Doc(self.W + 2 * P, self.H + P, lw)
+            d.items.append('<g transform="translate(%d,%d)">' % (P, P))
             self.parts[name].fn(d)
+            d.items.append('</g>')
             im = raster(d, self.scale)
             bb = im.getbbox() or (0, 0, 1, 1)
             bb = (max(0, bb[0] - 4), max(0, bb[1] - 4), min(im.width, bb[2] + 4), min(im.height, bb[3] + 4))
-            im = im.crop(bb); ox, oy = bb[0], bb[1]
+            im = im.crop(bb)
+            ox, oy = bb[0] - int(P * self.scale), bb[1] - int(P * self.scale)
             im.save(fp); open(meta, 'w').write('%d %d' % (ox, oy))
         self._img[k] = (im, ox, oy)
         return self._img[k]
