@@ -22,8 +22,12 @@ def jaw_warp(P, y0, drop, ramp=60.0, cx=None, halfw=None):
 
 
 # ---------------------------------------------------------------- eyes
+LOOK_SHIFT = [0.0, 0.0]   # set by the engine while rasterising eye-dart head variants (head_x~l / ~r)
+
+
 def eye(d, cx, cy, s, state='open', side=1, seed='eye', look=(0.0, 0.0), skin=SKIN, bags=2, lash=1.0):
     """s ~ half-width of the eye. side=+1 right eye (screen right), -1 left."""
+    look = (look[0] + LOOK_SHIFT[0], look[1] + LOOK_SHIFT[1])
     r = rng(seed)
     W = 4.2 * lash
     if state in ('open', 'angry', 'smug', 'sad', 'fear'):

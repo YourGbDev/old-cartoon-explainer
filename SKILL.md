@@ -34,8 +34,11 @@ Run everything from `pipeline/`. Choose the shot module with the `SHOTS` env var
 | Every noun gets a visual | prop inserts: `edit/props.py` (crown, paper, island), `extra=` drawers (the tape) | one insert shot per key noun |
 | Poses snap and overshoot on a spring | `engine.spring`, applied on every head or arm change | automatic |
 | Shock recoils, anger leans in, smug chin-up chuckle, grief head-down | `engine.recoil` plus per-mood offsets in `Actor.parts` | automatic, from the head name |
-| Faces change every 0.3–0.8 s | `beats(t0, t1, ['smug','joy','smug'], every=.55)` | use `beats` for every actor who is on screen more than 1.5 s |
-| Life in the background | `edit/life.py`: `motes`, `birds`, `smoke`, `embers`, `sea`, `flicker`, `flags` | `Shot(life=[...])`; every shot needs at least one |
+| Faces change every 0.3–0.8 s | **Read as the creator's reference shows it: the face stays alive inside ONE emotion.** Automatic blinks, eye darts (`head_x~l / ~r` variants made on the fly) and a sweat drop on shock/fear/awe. The emotion itself changes only on a motivated word, at most 1–2 times per shot | `head='smug', heads=[(t_word, 'joy')]`. Do **not** cycle emotions with `beats()`: it reads as flicker |
+| Every shot: subject, expression, **body action**, camera move; something new about every second | arms swing from the old pose to the new one with overshoot (`armsched`); `pump={'arm_r': (amp, hz)}` loops; `enter=` / `move=` waddle; shock flings the hands, grief drops the shoulders; prop drawers (`extra=`) for tapes and crowns; world events (`life.burst` cannon smoke) | the checker flags shots with no body action |
+| Life in the background | `edit/life.py`: `motes`, `birds`, `smoke`, `burst`, `embers`, `sea`, `flicker`, `flags`, `clouds`, `grass` | `Shot(life=[...])`; every shot needs at least one |
+| Clamp the camera to the set | `Shot.cam` clamps the view to the world (or `bg`) edges | automatic |
+| Keep captions clear of faces and hands | `engine.layout` finds every face and hand on screen; `caption_y` picks the first clear lane per caption chunk (`CAPTION_YS`), skipping hands that are hidden (`HIDDEN_HANDS`) | the checker flags chunks with no clear lane; reframe the shot |
 | Behind a close-up, set out of focus | automatic blur when `vw` < 1150 (4 px) or < 900 (7 px), stronger on `fg` | `Shot(blur=0)` to turn it off |
 | Ink 3–5 px at 1080 wide | `engine.line_lw` picks the part's raster line weight from the camera zoom | automatic |
 | Captions arrive dim for 3 frames | `engine.draw_caption` | automatic |
@@ -43,6 +46,8 @@ Run everything from `pipeline/`. Choose the shot module with the `SHOTS` env var
 
 ## Rules learned the hard way
 
+- **One emotion per shot. The body and the world carry the shot, not the face.** Measured on the creator's reference: real shots run about 2–3 s (holding 5–7 s while an action plays out), a character keeps one emotion for the whole shot and changes once on the key word, and faces stay alive with tears, quivers and blinks. What changes every second is an action: a step, a sip, a raised hand, a fire spreading, a crowd filling in. Our first test cycled emotions every 0.5 s and read as repetitive flicker.
+- **Establishing and opening shots need the most detail.** They're the hook. A blob island and a floating head on a bed looked "too poor". Draw the place as a story (St Helena: cliffs, Longwood with one lit window, a British guard ship, a flag), and draw the body under the blanket rather than just a head on a pillow (`edit/sthelena.py`, `edit/deathbed.py`).
 - **Follow the structure rules, not just the art rules.** The first Napoleon cut nailed the drawing but ignored the structure (hard cuts, 3.4 s shots, faces held for seconds, no inserts, no sound) and felt staged. The 15 s test, built to the brief, feels alive with the same art.
 - **No glossy highlights on skin.** Use flat blush patches, noses a tone warmer, and a flat shade on the side away from the light. In warm light skin shade is orange-red; in cool or night scenes, tint the actors (`tint=`) rather than mixing magenta into the skin.
 - **Texture must survive the downscale.** The sets are 2000×3000 world px seen at 1080 wide, so grain strokes need to be 2.4–2.8 units wide.
@@ -51,6 +56,7 @@ Run everything from `pipeline/`. Choose the shot module with the `SHOTS` env var
 - **Props held or placed** (cuffs, crowns, tapes) go along the real limb path or just below the hands. Check them in a still: a tape at hand height crossed the doctor's mouth.
 - **Pose for the line being read.** A raised fist beside the head reads as scratching it, so use a point.
 - **Tight close-ups hide acting:** pull wider when the body does something.
+- **Review motion with a strip, not one still:** render 4 frames across every shot (see the snippet in `references/pipeline.md`), because a single still can't show whether a shot acts or flickers.
 - **Don't re-render the whole video to check a fix.** Use `check`, `preview` and `edit/frames.py`, then a 15 s test, and only then the full render.
 
 ## Delivering

@@ -151,3 +151,74 @@ def flags(points, seed=7, colors=((194, 53, 42), (241, 226, 189))):
                 dr.polygon(pts, fill=colors[i % len(colors)] + (255,), outline=INK + (255,))
         _overlay(frame, d)
     return fn
+
+
+def burst(x, y, start, seed=9, n=9, color=(214, 204, 222), size=70):
+    """a cannon-shot smoke burst that starts at `start` and billows out, plus a 3-frame muzzle flash"""
+    r = np.random.default_rng(seed)
+    ang = r.uniform(-2.6, -0.4, n); spd = r.uniform(120, 320, n)
+
+    def fn(frame, t, M):
+        dt = t - start
+        if dt < 0 or dt > 3.5:
+            return
+        s = _scale(M)
+
+        def d(dr):
+            if dt < 0.1:
+                cx, cy = _pt(M, x, y)
+                rr = 90 * s
+                dr.ellipse([cx - rr, cy - rr, cx + rr, cy + rr], fill=(255, 236, 150, 230))
+            for i in range(n):
+                k = 1 - math.exp(-dt * 2.2)
+                px = x + math.cos(ang[i]) * spd[i] * k
+                py = y + math.sin(ang[i]) * spd[i] * k - 40 * dt
+                cx, cy = _pt(M, px, py)
+                rr = size * (0.5 + 1.2 * k) * s
+                al = int(235 * max(0.0, 1 - dt / 3.5))
+                dr.ellipse([cx - rr, cy - rr, cx + rr, cy + rr], fill=color + (al,), outline=INK + (int(al * .8),),
+                           width=max(2, int(4 * s)))
+        _overlay(frame, d)
+    return fn
+
+
+def clouds(n=3, y=(300, 700), seed=10, speed=40, color=(52, 58, 120)):
+    """flat night clouds drifting (across the moon), ink rim"""
+    r = np.random.default_rng(seed)
+    X = r.uniform(-300, 2000, n); Y = r.uniform(*y, n); S = r.uniform(.8, 1.4, n)
+    lobes = [r.uniform(-1, 1, (5, 2)) * [120, 30] for _ in range(n)]
+
+    def fn(frame, t, M):
+        s = _scale(M)
+
+        def d(dr):
+            for i in range(n):
+                x = (X[i] + speed * t) % 2600 - 300
+                for lx, ly in lobes[i]:
+                    cx, cy = _pt(M, x + lx * S[i], Y[i] + ly * S[i])
+                    rx, ry = 110 * S[i] * s, 46 * S[i] * s
+                    dr.ellipse([cx - rx, cy - ry, cx + rx, cy + ry], fill=color + (235,), outline=INK + (200,),
+                               width=max(2, int(3 * s)))
+        _overlay(frame, d)
+    return fn
+
+
+def grass(points, seed=11, color=(30, 36, 80), h=70):
+    """foreground grass tufts swaying in the wind (world points = tuft roots)"""
+    r = np.random.default_rng(seed)
+    ph = r.uniform(0, 6, len(points))
+
+    def fn(frame, t, M):
+        s = _scale(M)
+
+        def d(dr):
+            for i, (x, y) in enumerate(points):
+                for j in range(5):
+                    lean = 0.35 * math.sin(t * 2.1 + ph[i] + j * .4) + (j - 2) * 0.18
+                    bx, by = _pt(M, x + j * 9, y)
+                    L = h * (0.7 + 0.3 * ((j * 7) % 3) / 2) * s
+                    tx, ty = bx + math.sin(lean) * L, by - math.cos(lean) * L
+                    dr.line([(bx, by), ((bx + tx) / 2 + 4 * s, (by + ty) / 2), (tx, ty)], fill=color + (255,),
+                            width=max(2, int(5 * s)))
+        _overlay(frame, d)
+    return fn

@@ -10,7 +10,7 @@ from multiprocessing import Pool
 import numpy as np
 from PIL import Image
 from kit.finish import old_cartoon
-from edit.engine import render_shot_frame, draw_caption, OW, OH, FPS
+from edit.engine import render_shot_frame, draw_caption, caption_y, layout, OW, OH, FPS
 from edit import sfx as SFX
 
 SH = importlib.import_module('edit.' + os.environ.get('SHOTS', 'shots'))
@@ -82,11 +82,22 @@ def frame_at(t):
                     sgn = -1 if d < 0 else 1
                     im = motion_blur(im, 420 * u, sgn * 240 * u * (1 if d < 0 else -1))
     im = old_cartoon(im, t, seed=7)
-    for (s, e, txt) in st['caps']:
+    for k, (s, e, txt) in enumerate(st['caps']):
         if s <= t < e:
-            draw_caption(im, txt, t - s)
+            draw_caption(im, txt, t - s, cap_lane(k))
             break
     return im
+
+
+def cap_lane(k):
+    """one caption lane per chunk (no jumping mid-chunk), chosen clear of faces and hands at the chunk's middle"""
+    st = state()
+    lanes = st.setdefault('lanes', {})
+    if k not in lanes:
+        s, e, txt = st['caps'][k]
+        tm = (s + e) / 2
+        lanes[k] = caption_y(shot_at(tm)[1], tm, txt)[0]
+    return lanes[k]
 
 
 def preview():
@@ -111,8 +122,9 @@ def check():
     if avg > 2.6:
         probs.append('average shot %.2fs is slower than ~2.3s' % avg)
     for s, L in zip(shots, lens):
-        if L > 4.0:
-            probs.append('shot at %.2fs holds %.2fs (split it or add a punch-in)' % (s.t0, L))
+        travel = abs(s.cam1[2] - s.cam0[2]) / s.cam0[2]
+        if L > 4.0 and not s.punch and travel < 0.25:
+            probs.append('shot at %.2fs holds %.2fs with no punch-in or big camera move' % (s.t0, L))
         if s.cam0 == s.cam1 and not s.punch and not s.handheld:
             probs.append('shot at %.2fs has a still camera' % s.t0)
     react = sum(1 for s in shots if s.kind == 'reaction' or len(s.actors) >= 2)
@@ -126,14 +138,35 @@ def check():
     for a, b in zip(shots, shots[1:]):
         if a.kind == b.kind and a.set == b.set:
             probs.append('same framing twice in a row at %.2fs (%s)' % (b.t0, b.kind))
-    still_faces = 0
-    for s in shots:
-        for A in s.actors:
-            ch = [t for t, _ in A.heads if s.t0 <= t < s.t1]
-            if s.t1 - s.t0 > 1.6 and len(ch) < (s.t1 - s.t0) / 1.2:
-                still_faces += 1
-    if still_faces:
-        probs.append('%d actor(s) hold one face too long (brief: change every 0.3-0.8s)' % still_faces)
+    # one emotion per shot (reference): the face lives through blinks/darts/sweat, the emotion changes rarely
+    for s_ in shots:
+        dur_ = s_.t1 - s_.t0
+        for A in s_.actors:
+            ch = [t for t, _ in A.heads if s_.t0 < t < s_.t1]
+            if len(ch) > max(1, int(dur_ / 1.5)):
+                probs.append('shot at %.2fs: %s switches emotion %d times (keep one, change on a motivated word)'
+                             % (s_.t0, A.C.key, len(ch)))
+    # every shot needs a body action (brief: subject, expression, ACTION, camera move)
+    for s_ in shots:
+        acting = False
+        for A in s_.actors:
+            if A.enter or A.move or A.scale_to or A.pump or A.stamp or A.shake or A.extra:
+                acting = True
+            if any(s_.t0 <= t < s_.t1 for t, _ in A.armsched):
+                acting = True
+            if any(s_.t0 < t < s_.t1 for t, _ in A.heads):
+                acting = True          # a motivated reaction counts as an action
+            if A.head == 'dead':
+                acting = True          # a corpse is excused; the camera and the room carry the shot
+        if s_.actors and not acting:
+            probs.append('shot at %.2fs has no body action' % s_.t0)
+    # captions clear of faces and hands
+    from edit.engine import caption_y
+    for (cs, ce, txt) in state()['caps']:
+        tm = (cs + ce) / 2
+        y, ov = caption_y(shot_at(tm)[1], tm, txt)
+        if ov:
+            probs.append('caption "%s" at %.2fs overlaps a face or hand in every lane' % (txt, cs))
     ev = SH.events() if hasattr(SH, 'events') else []
     n_sfx = len(ev) + len(shots) - 1
     print('sound effects: %d (%.1f per 10s; brief ~8)' % (n_sfx, n_sfx / dur * 10))

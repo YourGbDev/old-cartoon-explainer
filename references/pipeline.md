@@ -34,7 +34,9 @@ Head names must be `head_<expr>` (and `headnh_<expr>` for a hatless variant). Ar
 ```python
 Actor(C, x, y, s,                # feet position in world px, scale (0.8–1.0 full body; heads get big via the camera, not s)
       flip=False, head='neutral',
-      heads=[(t, 'shock'), ...],         # expression schedule (absolute seconds); or beats(t0, t1, ['smug','joy'], .55)
+      heads=[(t, 'shock')],              # ONE emotion per shot; change only on a motivated word (1-2 per shot)
+      pump={'arm_r': (0.22, 2.4)},       # looping arm action (fist pump, wave)
+      darts=True, sweat=None,            # eye darts on; sweat drop auto on shock/fear/awe
       arms=('arm_l_hip', 'arm_r_waist'), armsched=[(t, (...)), ...],
       hat=True,                           # False -> headnh_* parts
       rot=0.0, anchor=None,               # anchor defaults to the feet; use (450, 600) + rot for a head lying on a pillow
@@ -90,6 +92,22 @@ in the shot module. Aim for about 8 effects per 10 s (the checker reports it).
 ## Captions
 
 `edit/words.json` comes from `transcribe.py`. Put fixes in `shots.FIXES` (`{word_index: 'Corrected'}`, or `''` to drop a word). Chunks are at most 3 words or 16 characters and break at punctuation.
+
+## Action strip (review motion, not single stills)
+
+```python
+# SHOTS=shots_test python - <<'EOF'   ->  out/actions.png : 4 frames across every shot
+import sys; sys.path.insert(0, '.')
+from PIL import Image
+import edit.render as R
+shots = R.state()['shots']; tw, th = 216, 384
+sheet = Image.new('RGB', (4 * tw, len(shots) * th))
+for r, s in enumerate(shots):
+    for k in range(4):
+        t = s.t0 + (s.t1 - s.t0) * (0.12 + 0.76 * k / 3)
+        sheet.paste(R.frame_at(t).resize((tw, th)), (k * tw, r * th))
+sheet.save('out/actions.png')
+```
 
 ## Checking without rendering
 

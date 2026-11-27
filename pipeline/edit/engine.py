@@ -88,90 +88,170 @@ def pick(sched, t, default):
 
 
 class Actor:
+    """A rigged character in a shot.
+    ONE emotion per shot (head=...), changed only on a motivated word via heads=[(t, expr)], at most 1-2 times.
+    The face stays alive inside that emotion: blinks, eye darts, a sweat drop on shock/fear.
+    The body carries the shot: arms swing between poses (armsched), pump/wave loops, enter/move with a waddle,
+    shock flings the hands, grief slumps the shoulders."""
+
+    NO_DART = ('dead', 'blink', 'joy', 'laugh', 'tantrum')
+
     def __init__(self, C, x, y, s, flip=False, head='neutral', arms=('arm_l_down', 'arm_r_down'), heads=None,
                  armsched=None, hat=True, rot=0.0, bob=1.0, sway=1.0, shake=0.0, stamp=0.0, enter=None, move=None,
-                 blink=True, shadow=None, only=None, seed=0, extra=None, anchor=None, scale_to=None):
+                 blink=True, shadow=None, only=None, seed=0, extra=None, anchor=None, scale_to=None,
+                 pump=None, darts=True, sweat=None):
         self.C, self.x, self.y, self.s, self.flip = C, x, y, s, flip
         self.head, self.heads, self.arms, self.armsched = head, heads or [], arms, armsched or []
         self.hat, self.rot, self.bob, self.sway, self.shake, self.stamp = hat, rot, bob, sway, shake, stamp
         self.enter, self.move, self.blink, self.shadow, self.only = enter, move, blink, shadow, only
         self.seed, self.extra, self.scale_to = seed, extra, scale_to
+        self.pump = pump or {}            # {'arm_r': (amp_rad, hz)} looping arm action (fist pump, wave, stir)
+        self.darts, self.sweat = darts, sweat   # sweat: None = auto on shock/fear/awe, True/False to force
         self.anchor = anchor or ((550, 1850) if C.key == 'gren' else (450, 1440))
+        r = np.random.default_rng(seed + 101)
+        self._darts = []                   # (t_start, t_end, '~l'/'~r')
+        t = r.uniform(0.2, 0.8)
+        while t < 400:
+            hold = r.uniform(0.35, 0.8)
+            self._darts.append((t, t + hold, '~l' if r.random() < 0.5 else '~r'))
+            t += hold + r.uniform(0.4, 1.0)
 
-    def _last_change(self, sched, t):
+    # ---------- helpers
+    @staticmethod
+    def _last_change(sched, t):
         tc = None
         for ts, _ in sched:
             if ts <= t:
                 tc = ts
         return tc
 
+    def _dart(self, t):
+        for a, b, k in self._darts:
+            if a <= t < b:
+                return k
+            if a > t:
+                break
+        return ''
+
+    def _variant(self, base, suffix):
+        """create head_x~l / ~r on demand: same drawing with the pupils shifted"""
+        name = base + suffix
+        if name not in self.C.parts and base in self.C.parts:
+            import kit.face as KF
+            src = self.C.parts[base]
+            dx = -0.55 if suffix == '~l' else 0.55
+
+            def fn(d, f=src.fn, dx=dx):
+                KF.LOOK_SHIFT[0] = dx
+                try:
+                    f(d)
+                finally:
+                    KF.LOOK_SHIFT[0] = 0.0
+            self.C.add(name, fn, src.pivot, src.z)
+        return name if name in self.C.parts else base
+
+    def mood(self, t):
+        return pick(self.heads, t, self.head)
+
+    # ---------- per-frame parts + local poses
     def parts(self, t):
-        hname = pick(self.heads, t, self.head)
-        raw_head = hname
+        mood = self.mood(t)
+        hname = mood
         if self.blink and hname not in ('dead', 'blink', 'joy', 'laugh', 'tantrum') and blink_on(t, self.seed):
             hname = 'blink'
         pre = 'head_' if (self.hat or 'headnh_neutral' not in self.C.parts) else 'headnh_'
         if pre + hname not in self.C.parts:
             hname = 'neutral'
+        head = pre + hname
+        if self.darts and hname not in self.NO_DART:
+            k = self._dart(t)
+            if k:
+                head = self._variant(head, k)
         arms = pick(self.armsched, t, self.arms)
-        names = list(arms) + ['body', 'epaulettes', pre + hname]
+        names = list(arms) + ['body', 'epaulettes', head]
         if self.only:
             names = [n for n in names if any(n.startswith(o) for o in self.only)]
         names = [n for n in names if n in self.C.parts]
         names.sort(key=lambda n: self.C.parts[n].z)
+
         ph = t * 2 * math.pi
-        # brief: pose changes snap in one frame and overshoot on a spring
         th = self._last_change(self.heads, t)
         ta = self._last_change(self.armsched, t)
         sh = spring(t - th) if th is not None else 0.0
-        sa = spring(t - ta) if ta is not None else 0.0
         rc = recoil(t - th) if th is not None else 0.0
-        mood = raw_head
+        fl = fling(t - th) if (th is not None and mood in ('shock', 'fear', 'awe')) else 0.0
+        # arm in-betweens: the new arm starts at the old arm's direction and swings in with overshoot
+        swing = {}
+        if ta is not None and 0 <= t - ta < 0.6:
+            old = pick(self.armsched, ta - 1e-4, self.arms)
+            dt = t - ta
+            for n in arms:
+                side = n[:5]
+                o = next((m for m in old if m[:5] == side), None)
+                if o and o != n and o in self.C.parts and n in self.C.parts:
+                    off = _wrap(arm_dir(self.C, o) - arm_dir(self.C, n))
+                    swing[n] = off * math.exp(-dt * 11) * math.cos(dt * 15)
         out = []
         for n in names:
             p = {}
             if n == 'body':
                 p['sy'] = 1 + 0.008 * self.bob * math.sin(ph * 0.35 + self.seed) + 0.02 * sh
                 p['sx'] = 1 - 0.004 * self.bob * math.sin(ph * 0.35 + self.seed) - 0.012 * sh
-                if mood in ('shock', 'fear', 'awe'):        # body recoils back
+                if mood in ('shock', 'fear', 'awe'):
                     p['ang'] = -0.05 * rc
-                elif mood in ('anger', 'tantrum'):           # chest heaving
-                    p['sy'] += 0.012 * math.sin(ph * 1.6)
+                elif mood in ('anger', 'tantrum'):
+                    p['sy'] += 0.012 * math.sin(ph * 1.6)                  # chest heaving
+                elif mood in ('grief', 'sad'):
+                    p['sy'] -= 0.015                                       # shoulders drop
             if n.startswith('head'):
                 p['ang'] = (0.025 * self.sway * math.sin(ph * 0.21 + self.seed)
                             + self.shake * 0.06 * math.sin(ph * 4.5) + 0.05 * sh)
                 p['dy'] = -6 * self.bob * math.sin(ph * 0.35 + self.seed) - abs(self.shake * 10 * math.sin(ph * 4.5))
                 p['sy'] = 1 + 0.07 * sh
                 p['sx'] = 1 - 0.045 * sh
-                if mood in ('shock', 'fear', 'awe'):        # head snaps back
+                if mood in ('shock', 'fear', 'awe'):
                     p['dy'] -= 34 * rc
-                elif mood in ('anger', 'tantrum'):           # head drives forward/down
+                    p['sx'] += 0.012 * math.sin(ph * 7) * (mood == 'fear')   # trembling
+                elif mood in ('anger', 'tantrum'):
                     p['dy'] += 14 * rc
-                elif mood == 'smug':                         # chin up, cocked, silent chuckle
+                elif mood == 'smug':
                     p['ang'] += -0.06
                     chuckle = math.sin(ph * 0.4 + self.seed) > 0.3
                     p['dy'] -= 4 + 3 * max(0.0, math.sin(ph * 2.6)) * chuckle
-                elif mood in ('grief', 'sad'):               # head down, slow
-                    p['dy'] += 10
+                elif mood in ('grief', 'sad'):
+                    p['dy'] += 12
                     p['ang'] += 0.04
             if n.startswith('arm'):
-                p['ang'] = 0.02 * self.bob * math.sin(ph * 0.3 + self.seed + len(n)) + 0.16 * sa
+                side = 1 if n.startswith('arm_r') else -1             # arm_r sits screen-left: + swings it outward
+                a = 0.02 * self.bob * math.sin(ph * 0.3 + self.seed + len(n))
+                a += swing.get(n, 0.0)
+                a += side * 0.55 * fl                                  # shock: hands fly off what they hold
+                if mood in ('grief', 'sad'):
+                    a -= side * 0.06
+                for key, (amp, hz) in self.pump.items():
+                    if n.startswith(key):
+                        a += amp * math.sin(t * 2 * math.pi * hz)
+                p['ang'] = a
             out.append((n, p))
         return out
 
     def matrix(self, t, t0):
         x, y, s = self.x, self.y, self.s
+        rot = self.rot
+        walking = False
         if self.move:
             (x1, y1), d0, d1 = self.move
             u = ease((t - t0 - d0) / max(d1 - d0, 1e-3))
             x, y = x + (x1 - x) * u, y + (y1 - y) * u
+            walking = walking or (0 < u < 1)
         if self.enter:
             fx, dur = self.enter
             u = ease((t - t0) / dur)
             x = fx + (x - fx) * u
-            # walk bounce while entering
-            if u < 1:
-                y -= abs(math.sin((t - t0) * 9)) * 18
+            walking = walking or u < 1
+        if walking:                                   # waddle: step bounce + side-to-side rock
+            y -= abs(math.sin((t - t0) * 9)) * 16
+            rot += 0.045 * math.sin((t - t0) * 9)
         if self.scale_to:
             s1, d0, d1 = self.scale_to
             u = ease((t - t0 - d0) / max(d1 - d0, 1e-3))
@@ -180,7 +260,64 @@ class Actor:
             y -= abs(math.sin(t * 2 * math.pi * 2.2)) * 26 * self.stamp
         if self.shake:
             y -= abs(math.sin(t * 2 * math.pi * 2.2)) * 8 * self.shake
-        return place_matrix(self.anchor, x, y, s, self.flip, self.rot)
+        return place_matrix(self.anchor, x, y, s, self.flip, rot)
+
+    def drops(self, layer, t, M, t0):
+        """sweat drop sliding down the temple while in shock / fear / awe"""
+        mood = self.mood(t)
+        want = self.sweat if self.sweat is not None else mood in ('shock', 'fear', 'awe')
+        if not want:
+            return
+        th = self._last_change(self.heads, t)
+        start = th if th is not None else t0
+        dt = t - start - 0.35
+        if dt < 0:
+            return
+        pre = 'head_' if (self.hat or 'headnh_neutral' not in self.C.parts) else 'headnh_'
+        hn = pre + (mood if pre + mood in self.C.parts else 'neutral')
+        img, ox, oy = self.C.image(hn)
+        sc = self.C.scale
+        hx = (ox + img.width * 0.74) / sc
+        hy = (oy + img.height * 0.42) / sc
+        u = (dt % 1.4) / 1.4
+        y = hy + 70 * u * u
+        q = M @ np.array([hx, y, 1.0])
+        k = math.sqrt(abs(np.linalg.det(M[:2, :2])))
+        r = 9 * k
+        a = int(255 * min(1, (1 - u) * 3))
+        dr = ImageDraw.Draw(layer)
+        pts = [(q[0], q[1] - r * 2.2), (q[0] + r, q[1]), (q[0], q[1] + r), (q[0] - r, q[1])]
+        dr.polygon(pts, fill=(214, 233, 246, a), outline=(23, 11, 8, a), width=max(2, int(3 * k)))
+
+
+def _wrap(a):
+    return (a + math.pi) % (2 * math.pi) - math.pi
+
+
+_arm_dirs = {}
+
+
+def arm_dir(C, name):
+    """direction from the arm's shoulder pivot to its ink mass (char space); used for in-between swings"""
+    key = (C.key, name)
+    if key not in _arm_dirs:
+        img, ox, oy = C.image(name)
+        a = np.asarray(img.getchannel('A')).astype(np.float32)
+        ys, xs = np.nonzero(a > 40)
+        if len(xs) == 0:
+            _arm_dirs[key] = 0.0
+        else:
+            cx = (ox + xs.mean()) / C.scale; cy = (oy + ys.mean()) / C.scale
+            px, py = C.parts[name].pivot
+            _arm_dirs[key] = math.atan2(cy - py, cx - px)
+    return _arm_dirs[key]
+
+
+def fling(dt):
+    """arms thrown out on a shock, then drifting back"""
+    if dt < 0:
+        return 0.0
+    return (1 - math.exp(-dt * 25)) * math.exp(-dt * 2.2)
 
 
 class Shot:
@@ -205,7 +342,70 @@ class Shot:
         if self.handheld:
             cx += self.handheld * (math.sin(t * 1.3) * 6 + math.sin(t * 2.9) * 3)
             cy += self.handheld * (math.cos(t * 1.1) * 5 + math.sin(t * 2.3) * 3)
+        # brief: clamp the camera so it never shows past the edge of a set
+        if self.bg is not None:
+            bg = self.bg() if callable(self.bg) else self.bg
+            W, H = bg.size
+        else:
+            W, H = WORLD_W, WORLD_H
+        vw = min(vw, W, H * OW / OH)
+        vh = vw * OH / OW
+        cx = min(max(cx, vw / 2), W - vw / 2)
+        cy = min(max(cy, vh / 2), H - vh / 2)
         return cx, cy, vw
+
+
+def layout(shot, t):
+    """screen rects (x0, y0, x1, y1) of every face and hand in the frame at time t"""
+    from kit.compose import pose_matrix, part_matrix
+    cam = shot.cam(t)
+    if shot.bg is not None:
+        cx, cy, vw = cam
+        mid_M = T(OW / 2, OH / 2) @ S(OW / vw) @ T(-cx, -cy)
+    else:
+        mid_M = cam_matrix(cam, shot.cam_depth)
+    rects = []
+    for A in shot.actors:
+        M = mid_M @ A.matrix(t, shot.t0)
+        for n, p in A.parts(t):
+            if not (n.startswith('head') or n.startswith('arm')) or n in HIDDEN_HANDS:
+                continue
+            img, ox, oy = A.C.image(n)
+            piv = A.C.parts[n].pivot
+            Mf = M @ pose_matrix(piv, p.get('ang', 0), p.get('dx', 0), p.get('dy', 0), p.get('sx', 1), p.get('sy', 1)) \
+                @ part_matrix((ox, oy), A.C.scale)
+            w, h = img.size
+            C = Mf @ np.array([[0, w, w, 0], [0, 0, h, h], [1, 1, 1, 1]], float)
+            if n.startswith('head'):
+                rects.append((C[0].min(), C[1].min(), C[0].max(), C[1].max()))
+            else:                    # the hand: the box corner farthest from the shoulder
+                pv = M @ np.array([piv[0], piv[1], 1.0])
+                d = (C[0] - pv[0]) ** 2 + (C[1] - pv[1]) ** 2
+                k = int(np.argmax(d))
+                rr = 75 * math.sqrt(abs(np.linalg.det(M[:2, :2])))
+                hx = C[0, k] * 0.8 + pv[0] * 0.2; hy = C[1, k] * 0.8 + pv[1] * 0.2
+                rects.append((hx - rr, hy - rr, hx + rr, hy + rr))
+    return rects
+
+
+HIDDEN_HANDS = {'arm_r_waist'}      # arm poses whose hand is out of sight (tucked in a waistcoat, behind the back)
+CAPTION_YS = (1450, 1590, 1310, 1720, 1800, 1180)
+
+
+def caption_y(shot, t, text):
+    """brief: keep captions clear of faces and hands. Pick the first lane that doesn't overlap any."""
+    w = font(94).getlength(text) + 30
+    rects = layout(shot, t)
+    best, best_ov = CAPTION_YS[0], None
+    for y in CAPTION_YS:
+        box = (OW / 2 - w / 2, y - 58, OW / 2 + w / 2, y + 58)
+        ov = sum(max(0, min(box[2], r[2]) - max(box[0], r[0])) * max(0, min(box[3], r[3]) - max(box[1], r[1]))
+                 for r in rects)
+        if ov <= 0.04 * (box[2] - box[0]) * (box[3] - box[1]):    # a sliver of bounding-box padding is fine
+            return y, 0
+        if best_ov is None or ov < best_ov:
+            best, best_ov = y, ov
+    return best, best_ov
 
 
 def silhouette(frame, A, parts, M, sh, floor_y):
@@ -242,6 +442,7 @@ def render_shot_frame(shot, t):
     def draw_actors():
         for A, parts, M in posed:
             draw_character(act_layer, A.C, parts, M, lw=line_lw(M))
+            A.drops(act_layer, t, M, shot.t0)
             if A.extra:
                 A.extra(act_layer, t, M)
 
