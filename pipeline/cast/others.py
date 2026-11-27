@@ -390,7 +390,7 @@ def musket(d, x, y, sd='musket'):
 GREN_ARMS = {
     'r_down':   ((GCX - 270, 840), (GCX - 320, 1080), (GCX - 300, 1300), 'relaxed', None),
     'l_musket': ((GCX + 270, 840), (GCX + 330, 1060), (GCX + 380, 1240), 'hold', 1.4),
-    'r_salute': ((GCX - 270, 840), (GCX - 430, 720), (GCX - 250, 560), 'open', -1.0),
+    'r_salute': ((GCX - 270, 840), (GCX - 420, 690), (GCX - 250, 500), 'open', -0.45),   # flat hand at the temple, fingers to the brim
     'r_cheer':  ((GCX - 270, 840), (GCX - 380, 640), (GCX - 360, 420), 'fist', -1.6),
 }
 
@@ -491,8 +491,10 @@ def gent_body(d, sd='gent'):
     coat = [(CX - 110, 870), (CX + 110, 870), (CX + 130, 1180), (CX - 130, 1180)]
     shaded(d, coat, GOLD_D, mix(GOLD_D, VIOLET, .4), sd + 'coat', SH_ANG, 30)
     shaded(d, [(CX - 40, 860), (CX + 40, 860), (CX + 30, 1000), (CX - 30, 1000)], CREAM, None, sd + 'shirt', w=3)
-    for sg in (-1, 1):
-        hand(d, CX + sg * 120, 1110, 1.8, math.pi / 2 + sg * .2, 'relaxed', sg < 0, flip=sg > 0, seed=sd + 'h%d' % sg)
+    for sg in (-1, 1):     # real sleeves down to the hands (no floating hands)
+        arm(d, [(CX + sg * 100, 900), (CX + sg * 128, 1010), (CX + sg * 124, 1100)], sd + 'arm%d' % sg, sg, 'relaxed',
+            None, lit=sg < 0, sleeve=GOLD_D, sleeve_d=mix(GOLD_D, VIOLET, .4), cuff=CREAM, hand_scale=1.8,
+            width=(58, 52, 46))
 
 
 def marshal_back(d, drop, expr, sd='mar'):
@@ -543,9 +545,10 @@ def marshal_body(d, sd='mar'):
         scroll_motif(d, CX + 60, 940 + i * 55, 22, sd + 'scr%d' % i, color=GOLD, w=2.4)
     sash = [(CX - 220, 1100), (CX + 220, 1100), (CX + 220, 1150), (CX - 220, 1150)]
     shaded(d, sash, RED, None, sd + 'sash', w=3.4)
-    for sg in (-1, 1):
-        hand(d, CX + sg * 215, 1180, 2.1, math.pi / 2 + sg * .2, 'relaxed', sg < 0, flip=sg > 0, seed=sd + 'h%d' % sg,
-             ring=sg > 0)
+    for sg in (-1, 1):     # sleeves down to the hands
+        arm(d, [(CX + sg * 190, 930), (CX + sg * 236, 1060), (CX + sg * 226, 1165)], sd + 'arm%d' % sg, sg, 'relaxed',
+            None, lit=sg < 0, ring=sg > 0, sleeve=COBALT_D, sleeve_d=mix(COBALT_D, INK, .25), cuff=RED, hand_scale=2.1,
+            width=(84, 76, 66))
 
 
 def make_extra(key, spec, body_fn, exprs, neck_anchor):

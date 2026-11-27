@@ -41,7 +41,10 @@ def finger_poly(base, ang, lens, bends, w):
 
 def hand(d, x, y, s, ang=0.0, pose='open', lit=True, flip=False, ring=False, seed='hand', skin=None,
          skin_d=None, lw=3.6):
-    """Local hand space: wrist at (0,0), fingers point toward +x. s = scale (1 ~ 60px long hand)."""
+    """Local hand space: wrist at (0,0), fingers point toward +x. s = scale (1 ~ 60px long hand).
+    ang = the screen direction the FINGERS point, for lit and mirrored (flip=True) hands alike."""
+    if flip:
+        ang += math.pi      # mirroring local x reverses the finger direction; turn it back so `ang` keeps its meaning
     r = rng(seed)
     fill = (skin or SKIN) if lit else (skin_d or SKIN_D)
     X = lambda P: _xf(P, x, y, s, ang, flip)
@@ -90,8 +93,9 @@ def hand(d, x, y, s, ang=0.0, pose='open', lit=True, flip=False, ring=False, see
                 bends = (0.9, 1.3, 1.1)
             elif pose == 'hold':
                 bends = (0.7, 1.0, 0.9)
-            elif pose == 'relaxed':
-                bends = (0.15 + i * 0.08, 0.35, 0.3)
+            elif pose == 'relaxed':                 # calm hand: fingers together, gently curled (not a fan)
+                bends = (0.18 + i * 0.05, 0.28, 0.22)
+                a = a * 0.4
             elif pose == 'claw':
                 bends = (0.2, 0.7, 0.6)
             else:

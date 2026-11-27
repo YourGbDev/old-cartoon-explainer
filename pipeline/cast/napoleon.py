@@ -201,9 +201,8 @@ def arm(d, joints, sd, side=1, hand_pose='relaxed', hand_ang=None, lit=True, rin
     if hand_pose:
         ha = a if hand_ang is None else hand_ang
         fl = (side < 0) if flip is None else flip
-        # a mirrored (right) hand points back along -x, so turn it half a turn to keep the fingers going
-        # out from the wrist in the direction `ha`; the mirror then only swaps which side the thumb is on
-        hand(d, wx - math.cos(ha) * 4, wy - math.sin(ha) * 4, hand_scale, ha + (math.pi if fl else 0.0), hand_pose, lit,
+        # `ha` = direction the fingers point (hand() handles the mirror for right hands)
+        hand(d, wx - math.cos(ha) * 4, wy - math.sin(ha) * 4, hand_scale, ha, hand_pose, lit,
              flip=fl, ring=ring, seed=sd + 'hand', lw=4.0)
 
 

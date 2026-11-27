@@ -52,8 +52,13 @@ Run everything from `pipeline/`. Choose the shot module with the `SHOTS` env var
 - **No glossy highlights on skin.** Use flat blush patches, noses a tone warmer, and a flat shade on the side away from the light. In warm light skin shade is orange-red; in cool or night scenes, tint the actors (`tint=`) rather than mixing magenta into the skin.
 - **Texture must survive the downscale.** The sets are 2000×3000 world px seen at 1080 wide, so grain strokes need to be 2.4–2.8 units wide.
 - **At least one big thrown shadow per set,** plus the character's silhouette on the wall (`shadow=WALL`).
-- **Hands:** draw the fingers first, lay the palm fill over their roots, and ink only the palm's outer sides. Use one soft crease per finger, small pale nails, and a fist that is a knuckle ridge. **A hand angle in an arm table means the direction the fingers point on screen, for both sides.** `arm()` turns mirrored (right) hands half a turn itself, so never compensate with `+π` in a pose table. That bug once flipped almost every right hand back over its own sleeve.
-- **Check every arm pose on one sheet** (`python sheets/arm_sheet.py`) after touching hands or arm tables: one tile per pose for every character. One bad hand usually means a whole side is wrong.
+- **Hands:** draw the fingers first, lay the palm fill over their roots, and ink only the palm's outer sides. Use one soft crease per finger, small pale nails, and a fist that is a knuckle ridge. **`hand(..., ang)` means the screen direction the fingers point, for lit and mirrored hands alike.** `hand()` handles the mirror itself, so never add `+π` anywhere. That bug once flipped every right hand back over its sleeve, and the extras' right hands too. The relaxed pose keeps the fingers together and gently curled; a fan of fingers reads as a claw.
+- **No floating hands:** every hand hangs from a sleeve. Extras get real arms through `arm()`, not bare `hand()` calls beside the body.
+- **Two hand checks after any change to hands, arms or bodies:**
+  - `python sheets/arm_sheet.py` shows every arm pose and every body of every character.
+  - `SHOTS=<module> python sheets/hand_audit.py` crops every visible hand from every shot, at screen size.
+
+  Look at both. One bad hand usually means a whole side or a whole character is wrong. Salutes, waves and raised hands must not cover the face.
 - **Part canvases are padded** (`kit/rig.PAD`, 320 units), so pointing arms and raised props aren't clipped at the character's nominal edge.
 - **Props held or placed** (cuffs, crowns, tapes) go along the real limb path or just below the hands. Check them in a still: a tape at hand height crossed the doctor's mouth.
 - **Pose for the line being read.** A raised fist beside the head reads as scratching it, so use a point.
