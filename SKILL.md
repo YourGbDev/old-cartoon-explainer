@@ -9,6 +9,18 @@ description: Make short vertical (9:16) narrated story, history and "what if" vi
 
 The worked example is *How Napoleon Lost to a Cartoonist*: `pipeline/cast`, `pipeline/sets`, `pipeline/edit/shots.py` (the full 84 s episode, made before the structure rules were followed) and `pipeline/edit/shots_test.py` (a 15 s cut that **does** follow them; copy its patterns). Read `references/style-bible.md` before drawing and `references/pipeline.md` before writing shots.
 
+## Self-improvement (do this every episode)
+
+- **At the start:** read `references/preferences.md` (the user's taste and decisions) and `references/lessons.md`
+  (what went wrong before and how it was fixed). They outrank defaults in this file.
+- **During:** when the user corrects something, states a preference, or approves an approach, add it to
+  `preferences.md` straight away, in their terms, with the reason.
+- **At the end:** append one line per problem to `lessons.md` (date - episode - problem - fix - where the fix lives).
+  If a fix belongs in code, put it in code and add a check that would catch it again. A lesson backed by a check
+  beats a lesson as text. Then commit and push, so every agent starts from the improved skill.
+- **Fix the class, not the instance:** when one example is wrong (one hand, one prop), search for every case of the
+  same mistake before reporting.
+
 ## Quick start
 
 ```
