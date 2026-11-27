@@ -19,3 +19,4 @@ When a lesson is fixed in code and covered by a check, mark it "(checked)", so a
   the templates still need rebuilding)
 - 2026-11-27 - extras - A woman's dress hem was read as legs, which broke the walk. Fix: stricter leg detection and a
   glide walk for long dresses.
+- 2026-11-27 - skill - Instructions grew into one long file. Fix: split by stage (references/stages/), fixed self-test (pipeline/selftest.py). (checked: selftest)
