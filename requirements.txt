@@ -1,0 +1,5 @@
+numpy>=1.26
+pillow>=10
+resvg_py>=0.5        # SVG -> PNG rasteriser for every inked part
+faster-whisper>=1.0  # word timings for the voiceover (local)
+# also needs ffmpeg + ffprobe on PATH
